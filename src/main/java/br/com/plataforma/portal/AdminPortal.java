@@ -255,11 +255,12 @@ public class AdminPortal {
 
     // --- curso: módulo, sub-módulo e item ------------------------------------
 
-    public record ModuloIn(@NotBlank String nome, List<String> submodulos, String categoria, String icone) {}
+    public record ModuloIn(@NotBlank String nome, List<String> submodulos, String categoria, String icone,
+            List<String> ofensiva) {}
 
     public record EdicaoModuloIn(String nome, Integer ordem, String categoria, String icone) {}
 
-    public record SubModuloIn(@NotBlank String nome) {}
+    public record SubModuloIn(@NotBlank String nome, Boolean contaParaOfensiva) {}
 
     public record EdicaoItemIn(String nome, Integer ordem, String moverParaSubmodulo) {}
 
@@ -271,7 +272,7 @@ public class AdminPortal {
     public EstruturaComandos.ModuloCriado criarModulo(@AuthenticationPrincipal Identidade ident,
             @PathVariable String turma, @Valid @RequestBody ModuloIn dados) {
         return estruturaComandos.criarModulo(ident, new EstruturaComandos.CriarModulo(turma, dados.nome(), dados.submodulos(),
-                dados.categoria(), dados.icone()));
+                dados.categoria(), dados.icone(), dados.ofensiva()));
     }
 
     @PatchMapping("/turmas/{turma}/modulos/{modulo}")
@@ -290,7 +291,8 @@ public class AdminPortal {
     @PostMapping("/turmas/{turma}/modulos/{modulo}/submodulos")
     public EstruturaComandos.SubmoduloCriado criarSubmodulo(@AuthenticationPrincipal Identidade ident,
             @PathVariable String turma, @PathVariable String modulo, @Valid @RequestBody SubModuloIn dados) {
-        return estruturaComandos.criarSubmodulo(ident, new EstruturaComandos.CriarSubmodulo(turma, modulo, dados.nome()));
+        return estruturaComandos.criarSubmodulo(ident, new EstruturaComandos.CriarSubmodulo(turma, modulo, dados.nome(),
+                dados.contaParaOfensiva()));
     }
 
     @DeleteMapping("/turmas/{turma}/modulos/{modulo}/submodulos/{submodulo}")

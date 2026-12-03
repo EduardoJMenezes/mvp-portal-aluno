@@ -278,6 +278,19 @@ public class ModulosPortal {
         return dados;
     }
 
+    public record OfensivaIn(@jakarta.validation.constraints.NotNull Boolean conta) {}
+
+    public record OfensivaDoSubmodulo(Integer submoduloId, boolean contaParaOfensiva) {}
+
+    /** Põe ou tira o sub-módulo da meta da semana da ofensiva. */
+    @PutMapping("/submodulos/{submodulo}/ofensiva")
+    @Transactional
+    public OfensivaDoSubmodulo ofensiva(@AuthenticationPrincipal Identidade ident,
+            @PathVariable Integer submodulo, @Valid @RequestBody OfensivaIn dados) {
+        var sub = estrutura.definirContaParaOfensiva(ident, exigirSubmodulo(submodulo), dados.conta());
+        return new OfensivaDoSubmodulo(sub.getId(), sub.isContaParaOfensiva());
+    }
+
     @org.springframework.web.bind.annotation.PatchMapping("/submodulos/{submodulo}")
     @Transactional
     public SubmoduloEditado renomearSubmodulo(@AuthenticationPrincipal Identidade ident,

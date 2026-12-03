@@ -3,15 +3,19 @@
 import { CartaoDoModulo } from "@/components/CartaoDoModulo";
 import { BotaoLink, Cartao, Estado, Etiqueta, LinkDeSecao, Pagina, TituloDeSecao, Vazio } from "@/components/ui";
 import { LinhaDoEvento } from "@/components/Agenda";
-import { api, useDados, type ConteudoDaTurma, type EventoDaAgenda, type SimuladoResumo } from "@/lib/api";
+import { SuaOfensiva } from "@/components/SuaOfensiva";
+import { api, useDados, type ConteudoDaTurma, type EventoDaAgenda, type Ofensiva, type SimuladoResumo } from "@/lib/api";
 import { emBrasilia, plural } from "@/lib/formato";
 import { ehOperador, useUsuario } from "@/lib/sessao";
 
 export default function Inicio() {
   const usuario = useUsuario();
+  const aluno = !ehOperador(usuario) && !usuario.previa;
   const dados = useDados(async () => {
-    const [simulados, conteudo, agenda] = await Promise.all([api.simulados(), api.conteudo(), api.agenda()]);
-    return { simulados, conteudo, agenda };
+    // A ofensiva é um extra da home: se ela falhar, o resto da página continua de pé.
+    const ofensiva: Promise<Ofensiva | null> = aluno ? api.ofensiva().catch(() => null) : Promise.resolve(null);
+    const [simulados, conteudo, agenda, minhaOfensiva] = await Promise.all([api.simulados(), api.conteudo(), api.agenda(), ofensiva]);
+    return { simulados, conteudo, agenda, ofensiva: minhaOfensiva };
   });
   const primeiroNome = usuario.nome.split(" ")[0];
   // Na prévia, a turma é a que o professor escolheu: ele não tem matrícula.
@@ -20,8 +24,9 @@ export default function Inicio() {
   return (
     <Pagina titulo={`Olá, ${primeiroNome}`} legenda={turmas.length ? `Sua turma: ${turmas.join(", ")}` : undefined}>
       <Estado {...dados} linhas={4}>
-        {({ simulados, conteudo, agenda }) => (
+        {({ simulados, conteudo, agenda, ofensiva }) => (
           <>
+            {ofensiva && <SuaOfensiva ofensiva={ofensiva} />}
             <EstaSemana agenda={agenda} />
             <Simulados simulados={simulados} />
             <Curso conteudo={conteudo} />

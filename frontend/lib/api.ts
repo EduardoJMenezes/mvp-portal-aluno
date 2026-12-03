@@ -256,7 +256,7 @@ export type AnaliseDaSecao = {
 /** Aula ao vivo agendada no sub-módulo, enquanto a gravação não chegou. ENCERRADA aqui é "processando". */
 export type AulaNoCurso = { aula_id: number; titulo: string; inicio_em: string; minutos: number; estado: Aula["estado"]; abre_em: string; material?: MaterialLigado | null };
 /** `gabarito_no_fim`: a correção das questões daqui só sai depois da última. */
-export type SubModulo = { id: number; nome: string; tipo: string; ordem: number; itens: ItemCurso[]; aulas?: AulaNoCurso[]; gabarito_no_fim?: boolean };
+export type SubModulo = { id: number; nome: string; tipo: string; ordem: number; itens: ItemCurso[]; aulas?: AulaNoCurso[]; gabarito_no_fim?: boolean; conta_para_ofensiva?: boolean };
 
 /** `turmas`: as que recebem o módulo, que mora numa biblioteca (decisão 0011). Só o professor recebe. */
 /**
@@ -929,6 +929,35 @@ export type SituacaoDoPedido = {
   cartao_parcelas: number | null;
 };
 
+export type SituacaoDaSemana = "CUMPRIDA" | "EM_ANDAMENTO" | "PERDIDA" | "SEM_META";
+
+/** Um módulo na meta da semana: o período vem da agenda, o prazo é o fim do último domingo. */
+export type AndamentoDaOfensiva = {
+  modulo_id: number;
+  modulo: string;
+  primeira_semana: string;
+  ultima_semana: string;
+  prazo: string;
+  aulas: number;
+  aulas_feitas: number;
+  questoes: number;
+  questoes_feitas: number;
+  situacao: SituacaoDaSemana;
+};
+
+/** A ofensiva semanal do aluno e o top 5 do curso. Fora do top, a posição dele não vem. */
+export type Ofensiva = {
+  atual: number;
+  recorde: number;
+  cumpridas: number;
+  esta_semana: string;
+  situacao_da_semana: SituacaoDaSemana;
+  da_semana: AndamentoDaOfensiva[];
+  ultimas_semanas: { segunda: string; situacao: SituacaoDaSemana }[];
+  top: { posicao: number; aluno_id: number; nome: string; semanas: number; voce: boolean }[];
+  no_top: boolean;
+};
+
 export const api = {
   // vendas: professor
   planosDeVenda: () => pedir<PlanoDeVenda[]>("/admin/vendas/planos"),
@@ -976,6 +1005,7 @@ export const api = {
 
   // aluno
   conteudo: () => pedir<ConteudoDaTurma[]>("/aluno/conteudo"),
+  ofensiva: () => pedir<Ofensiva>("/aluno/ofensiva"),
   questaoDaAula: (item: number) => pedir<Exercicio>(`/aluno/itens/${item}/questao`),
   progressoDoItem: (item: number) => pedir<ProgressoDoItem>(`/aluno/itens/${item}/progresso`),
   /** O aviso do player: onde o aluno está. Perto do fim, o backend conclui o vídeo sozinho. */
@@ -1079,8 +1109,9 @@ export const api = {
   redefinirSenha: (aluno: number) => pedir<{ aluno: Aluno; senha_temporaria: string }>(`/admin/alunos/${aluno}/senha`, { method: "POST" }),
 
   // curso
-  criarModulo: (turma: number | string, nome: string, submodulos?: string[], categoria?: string, icone?: string) =>
-    pedir<{ modulo_id: number }>(`/admin/turmas/${turma}/modulos`, { method: "POST", json: { nome, submodulos, categoria, icone } }),
+  /** `ofensiva`: quais desses sub-módulos contam para a ofensiva semanal (nenhum, se vazio). */
+  criarModulo: (turma: number | string, nome: string, submodulos?: string[], categoria?: string, icone?: string, ofensiva?: string[]) =>
+    pedir<{ modulo_id: number }>(`/admin/turmas/${turma}/modulos`, { method: "POST", json: { nome, submodulos, categoria, icone, ofensiva } }),
   /** `icone`: um nome do catálogo, ou "automatico". Escolher ícone tira a foto. */
   editarModulo: (turma: number | string, modulo: number, dados: { nome?: string; ordem?: number; categoria?: string; icone?: string }) =>
     pedir(`/admin/turmas/${turma}/modulos/${modulo}`, { method: "PATCH", json: dados }),
@@ -1093,6 +1124,8 @@ export const api = {
     pedir<{ itens_publicados_que_somem_da_tela: number }>(`/admin/turmas/${turma}/modulos/${modulo}`, { method: "DELETE" }),
   criarSubmodulo: (turma: number | string, modulo: number, nome: string) =>
     pedir(`/admin/turmas/${turma}/modulos/${modulo}/submodulos`, { method: "POST", json: { nome } }),
+  definirOfensiva: (submodulo: number, conta: boolean) =>
+    pedir<{ submodulo_id: number; conta_para_ofensiva: boolean }>(`/admin/submodulos/${submodulo}/ofensiva`, { method: "PUT", json: { conta } }),
   renomearSubmodulo: (submodulo: number, nome: string) =>
     pedir<{ submodulo_id: number; nome: string }>(`/admin/submodulos/${submodulo}`, { method: "PATCH", json: { nome } }),
   /** As três ordens da tela de montar o curso: a fila como ficou, de cima para baixo, numa chamada só. */

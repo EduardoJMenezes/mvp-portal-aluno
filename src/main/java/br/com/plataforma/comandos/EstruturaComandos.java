@@ -43,10 +43,12 @@ public class EstruturaComandos {
             @NotBlank(message = "é obrigatório, ex.: 'K01 - Introdução à química orgânica'") String nome,
             List<String> submodulos,
             String categoria,
-            String icone) {}
+            String icone,
+            List<String> ofensiva) {}
 
     public record ModuloCriado(
-            Integer moduloId, String modulo, String turma, List<String> submodulos, String mensagem) {}
+            Integer moduloId, String modulo, String turma, List<String> submodulos, List<String> ofensiva,
+            String mensagem) {}
 
     @PostMapping("/criar_modulo")
     @Transactional
@@ -66,12 +68,29 @@ public class EstruturaComandos {
         var nomes = pedido.submodulos() == null || pedido.submodulos().isEmpty()
                 ? EstruturaServico.SUBMODULOS_PADRAO
                 : pedido.submodulos();
+        // Quem conta para a ofensiva tem que ser um dos sub-módulos criados aqui: nome errado não
+        // pode deixar o módulo pela metade nem sumir em silêncio.
+        var daOfensiva = pedido.ofensiva() == null ? List.<String>of() : pedido.ofensiva();
+        for (var nome : daOfensiva) {
+            if (nomes.stream().noneMatch(n -> n.strip().equalsIgnoreCase(nome.strip()))) {
+                throw new RegraDeNegocio("'%s' não está entre os sub-módulos do módulo (%s): a ofensiva só marca sub-módulo dele."
+                        .formatted(nome, String.join(", ", nomes)));
+            }
+        }
         var criados = new ArrayList<String>();
+        var marcados = new ArrayList<String>();
         for (int i = 0; i < nomes.size(); i++) {
-            criados.add(estrutura.criarSubmodulo(ident, modulo, nomes.get(i), i + 1).getNome());
+            var nome = nomes.get(i);
+            var conta = daOfensiva.stream().anyMatch(n -> n.strip().equalsIgnoreCase(nome.strip()));
+            var sub = estrutura.criarSubmodulo(ident, modulo, nome, i + 1, conta);
+            criados.add(sub.getNome());
+            if (conta) {
+                marcados.add(sub.getNome());
+            }
         }
 
         return new ModuloCriado(modulo.getId(), modulo.getNome(), turma == null ? null : turma.getNome(), criados,
+                marcados,
                 turma == null ? "Módulo criado na biblioteca, sem turma: atribua com atribuir_turmas."
                         : "Módulo criado, ainda sem nenhum vídeo.");
     }
@@ -81,9 +100,11 @@ public class EstruturaComandos {
     public record CriarSubmodulo(
             @NotBlank(message = "é obrigatória: o nome ou o id da turma") String turma,
             @NotBlank(message = "é obrigatório: o nome ou o id do módulo") String modulo,
-            @NotBlank(message = "é obrigatório, ex.: 'Questões da apostila'") String nome) {}
+            @NotBlank(message = "é obrigatório, ex.: 'Questões da apostila'") String nome,
+            Boolean contaParaOfensiva) {}
 
-    public record SubmoduloCriado(Integer submoduloId, String submodulo, String modulo, String turma) {}
+    public record SubmoduloCriado(
+            Integer submoduloId, String submodulo, String modulo, String turma, boolean contaParaOfensiva) {}
 
     @PostMapping("/criar_submodulo")
     @Transactional
@@ -91,8 +112,45 @@ public class EstruturaComandos {
             @AuthenticationPrincipal Identidade ident, @Valid @RequestBody CriarSubmodulo pedido) {
         var turma = catalogo.resolverTurmaOuBiblioteca(pedido.turma());
         var alvos = estrutura.alvos(turma, pedido.modulo(), null, null);
-        var sub = estrutura.criarSubmodulo(ident, alvos.modulo(), pedido.nome(), null);
-        return new SubmoduloCriado(sub.getId(), sub.getNome(), alvos.modulo().getNome(), turma == null ? null : turma.getNome());
+        var sub = estrutura.criarSubmodulo(ident, alvos.modulo(), pedido.nome(), null,
+                Boolean.TRUE.equals(pedido.contaParaOfensiva()));
+        return new SubmoduloCriado(sub.getId(), sub.getNome(), alvos.modulo().getNome(),
+                turma == null ? null : turma.getNome(), sub.isContaParaOfensiva());
+    }
+
+    // --- definir_ofensiva ----------------------------------------------------
+
+    public record DefinirOfensiva(
+            @NotBlank(message = "é obrigatória: o nome ou o id da turma") String turma,
+            @NotBlank(message = "é obrigatório: o nome ou o id do módulo") String modulo,
+            @NotBlank(message = "é obrigatório, ex.: 'Aulas' ou 'Questões da apostila'") String submodulo,
+            Boolean conta) {}
+
+    public record OfensivaDefinida(
+            Integer submoduloId, String submodulo, String modulo, boolean contaParaOfensiva,
+            List<String> submodulosQueContam, String mensagem) {}
+
+    @PostMapping("/definir_ofensiva")
+    @Transactional
+    public OfensivaDefinida definirOfensiva(
+            @AuthenticationPrincipal Identidade ident, @Valid @RequestBody DefinirOfensiva pedido) {
+        var turma = catalogo.resolverTurmaOuBiblioteca(pedido.turma());
+        var alvos = estrutura.alvos(turma, pedido.modulo(), pedido.submodulo(), null);
+        var conta = pedido.conta() == null || pedido.conta();
+        var sub = estrutura.definirContaParaOfensiva(ident, alvos.submodulo(), conta);
+        var queContam = estrutura.submodulosDo(alvos.modulo()).stream()
+                .filter(br.com.plataforma.estrutura.SubModulo::isContaParaOfensiva)
+                .map(br.com.plataforma.estrutura.SubModulo::getNome).toList();
+        var mensagem = conta
+                ? "'%s' entra na meta da semana: o aluno precisa terminar o que tem aqui no período do módulo na agenda."
+                        .formatted(sub.getNome())
+                : "'%s' saiu da meta da semana: continua no curso, mas não pesa na ofensiva.".formatted(sub.getNome());
+        if (queContam.isEmpty()) {
+            mensagem += " Nenhum sub-módulo de '%s' conta agora: o módulo não entra na ofensiva."
+                    .formatted(alvos.modulo().getNome());
+        }
+        return new OfensivaDefinida(sub.getId(), sub.getNome(), alvos.modulo().getNome(), sub.isContaParaOfensiva(),
+                queContam, mensagem);
     }
 
     // --- definir_gabarito_no_fim --------------------------------------------

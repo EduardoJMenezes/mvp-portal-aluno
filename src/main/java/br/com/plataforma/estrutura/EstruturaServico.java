@@ -138,10 +138,13 @@ public class EstruturaServico {
         }
     }
 
-    /** {@code gabaritoNoFim}: a correção das questões daqui só sai depois da última (ver {@link SubModulo}). */
+    /**
+     * {@code gabaritoNoFim}: a correção das questões daqui só sai depois da última (ver {@link SubModulo}).
+     * {@code contaParaOfensiva}: o que tem aqui entra na meta da semana.
+     */
     public record SubModuloNaArvore(
             Integer id, String nome, TipoSubModulo tipo, Integer ordem, List<ItemNaArvore> itens,
-            boolean gabaritoNoFim) {}
+            boolean gabaritoNoFim, boolean contaParaOfensiva) {}
 
     /**
      * {@code turma}: a turma pela qual se olha; {@code turmas}: todas as que recebem o módulo.
@@ -161,7 +164,7 @@ public class EstruturaServico {
         public ModuloNaArvore comLinhas(java.util.function.UnaryOperator<ItemNaArvore> troca) {
             return new ModuloNaArvore(id, nome, ordem, categoria, turma, turmas, submodulos.stream()
                     .map(s -> new SubModuloNaArvore(s.id(), s.nome(), s.tipo(), s.ordem(),
-                            s.itens().stream().map(troca).toList(), s.gabaritoNoFim()))
+                            s.itens().stream().map(troca).toList(), s.gabaritoNoFim(), s.contaParaOfensiva()))
                     .toList(), icone, fotoVersao);
         }
     }
@@ -231,7 +234,8 @@ public class EstruturaServico {
                     continue;
                 }
                 galhos.add(new SubModuloNaArvore(sub.getId(), sub.getNome(), sub.getTipo(), sub.getOrdem(),
-                        lista.stream().map(ItemNaArvore::de).toList(), sub.isGabaritoNoFim()));
+                        lista.stream().map(ItemNaArvore::de).toList(), sub.isGabaritoNoFim(),
+                        sub.isContaParaOfensiva()));
             }
 
             if (doAluno && !manterVazios && galhos.isEmpty()) {
@@ -255,7 +259,8 @@ public class EstruturaServico {
                         ramos.de(modulo).stream()
                                 .map(sub -> new SubModuloNaArvore(sub.getId(), sub.getNome(), sub.getTipo(),
                                         sub.getOrdem(), ramos.de(sub).stream()
-                                                .map(ItemNaArvore::de).toList(), sub.isGabaritoNoFim()))
+                                                .map(ItemNaArvore::de).toList(), sub.isGabaritoNoFim(),
+                                        sub.isContaParaOfensiva()))
                                 .toList(),
                         modulo.getIcone(), modulo.getFotoVersao()))
                 .toList();
@@ -491,6 +496,13 @@ public class EstruturaServico {
 
     @Transactional
     public SubModulo criarSubmodulo(Identidade ident, Modulo modulo, String nome, Integer ordem) {
+        return criarSubmodulo(ident, modulo, nome, ordem, false);
+    }
+
+    /** {@code contaParaOfensiva}: já nasce na meta da semana (ver {@link SubModulo}). */
+    @Transactional
+    public SubModulo criarSubmodulo(Identidade ident, Modulo modulo, String nome, Integer ordem,
+            boolean contaParaOfensiva) {
         ident.exigirOperador();
         var limpo = exigirNome(nome, "O sub-módulo precisa de um nome, ex.: 'Aulas' ou 'Questões da apostila'.");
 
@@ -501,6 +513,7 @@ public class EstruturaServico {
 
         var sub = new SubModulo(modulo, limpo, TipoSubModulo.VIDEO,
                 ordem != null ? ordem : submodulos.maiorOrdem(modulo) + 1);
+        sub.definirContaParaOfensiva(contaParaOfensiva);
         sub.tocar(ident);
         return submodulos.save(sub);
     }
@@ -533,6 +546,15 @@ public class EstruturaServico {
     public SubModulo definirGabaritoNoFim(Identidade ident, SubModulo submodulo, boolean noFim) {
         ident.exigirOperador();
         submodulo.definirGabaritoNoFim(noFim);
+        submodulo.tocar(ident);
+        return submodulos.save(submodulo);
+    }
+
+    /** Põe o sub-módulo na meta da semana da ofensiva, ou tira. Vale para as semanas ainda abertas. */
+    @Transactional
+    public SubModulo definirContaParaOfensiva(Identidade ident, SubModulo submodulo, boolean conta) {
+        ident.exigirOperador();
+        submodulo.definirContaParaOfensiva(conta);
         submodulo.tocar(ident);
         return submodulos.save(submodulo);
     }

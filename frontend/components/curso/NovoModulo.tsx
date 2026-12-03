@@ -1,6 +1,6 @@
 "use client";
 
-import { Plus, X } from "lucide-react";
+import { Flame, Plus, X } from "lucide-react";
 import { useId, useState, type FormEvent } from "react";
 import { Modal, useSaida } from "@/components/Camadas";
 import { CampoCategoria } from "@/components/Categoria";
@@ -35,6 +35,8 @@ export function NovoModulo({
   const [turmas, setTurmas] = useState<string[]>(turmaInicial ? [turmaInicial] : []);
   const [subs, setSubs] = useState<string[]>(DE_SEMPRE);
   const [novoSub, setNovoSub] = useState("");
+  // Nada conta para a ofensiva sem o professor marcar (decisão de 02/12/2026).
+  const [ofensiva, setOfensiva] = useState<string[]>([]);
   const [criando, setCriando] = useState(false);
   // O que acontece depois que o modal sai da tela: abrir o módulo criado, ou só voltar.
   const [criado, setCriado] = useState<number | null>(null);
@@ -52,7 +54,7 @@ export function NovoModulo({
     setCriando(true);
     let novo = 0;
     const ok = await executar(async () => {
-      novo = (await api.criarModulo(BIBLIOTECA, nome.trim(), subs, categoria.trim() || undefined, capa.tipo === "icone" ? capa.icone : undefined)).modulo_id;
+      novo = (await api.criarModulo(BIBLIOTECA, nome.trim(), subs, categoria.trim() || undefined, capa.tipo === "icone" ? capa.icone : undefined, ofensiva.filter((s) => subs.includes(s)))).modulo_id;
       if (turmas.length) await api.turmasDoModulo(novo, turmas);
       // A foto precisa do módulo já criado: vai logo em seguida.
       if (capa.tipo === "foto" && capa.arquivo) await api.fotoDoModulo(novo, capa.arquivo);
@@ -125,7 +127,7 @@ export function NovoModulo({
             {subs.map((s) => (
               <li key={s} className="inline-flex items-center gap-1 rounded-full border border-borda bg-canvas py-1 pl-3 pr-1 text-sm font-medium text-tinta">
                 {s}
-                <button type="button" onClick={() => setSubs(subs.filter((x) => x !== s))} aria-label={`Tirar ${s}`} className="flex size-6 items-center justify-center rounded-full text-suave hover:bg-erro-fundo hover:text-erro">
+                <button type="button" onClick={() => { setSubs(subs.filter((x) => x !== s)); setOfensiva(ofensiva.filter((x) => x !== s)); }} aria-label={`Tirar ${s}`} className="flex size-6 items-center justify-center rounded-full text-suave hover:bg-erro-fundo hover:text-erro">
                   <X aria-hidden="true" className="size-3.5" strokeWidth={2.4} />
                 </button>
               </li>
@@ -154,6 +156,36 @@ export function NovoModulo({
             </Botao>
           </div>
         </fieldset>
+
+        {subs.length > 0 && (
+          <fieldset className="flex flex-col gap-2">
+            <legend className="flex items-center gap-1.5 text-sm font-semibold text-tinta-2">
+              <Flame aria-hidden="true" className="size-4 text-[#e8590c]" />
+              Contam para a ofensiva semanal
+            </legend>
+            <div className="flex flex-wrap gap-2">
+              {subs.map((s) => {
+                const marcada = ofensiva.includes(s);
+                return (
+                  <label
+                    key={s}
+                    className={`flex cursor-pointer items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-sm font-medium has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-acento ${
+                      marcada ? "border-[#e8590c] bg-atencao-fundo text-tinta" : "border-borda-campo/70 bg-papel text-tinta"
+                    }`}
+                  >
+                    <input type="checkbox" className="sr-only" checked={marcada} onChange={() => setOfensiva(marcada ? ofensiva.filter((x) => x !== s) : [...ofensiva, s])} />
+                    {s}
+                  </label>
+                );
+              })}
+            </div>
+            <p className="text-[13px] text-suave">
+              {ofensiva.length
+                ? "Na semana em que a agenda puser este módulo, o aluno precisa terminar o que está nesses sub-módulos para manter a ofensiva."
+                : "Nenhum marcado: o módulo não entra na ofensiva. Dá para mudar depois, no próprio sub-módulo."}
+            </p>
+          </fieldset>
+        )}
 
         <EscolherCapa nomeDoModulo={nome} valor={capa} aoMudar={setCapa} />
       </form>

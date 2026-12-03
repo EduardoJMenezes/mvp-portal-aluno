@@ -46,6 +46,10 @@ public class SubModulo extends Rastreavel implements Nomeavel {
     @Column(name = "gabarito_no_fim", nullable = false)
     private boolean gabaritoNoFim;
 
+    /** O que tem aqui entra na meta da semana da ofensiva (V22). Nasce desligado. */
+    @Column(name = "conta_para_ofensiva", nullable = false)
+    private boolean contaParaOfensiva;
+
     protected SubModulo() {}
 
     SubModulo(Modulo modulo, String nome, TipoSubModulo tipo, int ordem) {
@@ -83,6 +87,14 @@ public class SubModulo extends Rastreavel implements Nomeavel {
 
     void definirGabaritoNoFim(boolean noFim) {
         this.gabaritoNoFim = noFim;
+    }
+
+    public boolean isContaParaOfensiva() {
+        return contaParaOfensiva;
+    }
+
+    void definirContaParaOfensiva(boolean conta) {
+        this.contaParaOfensiva = conta;
     }
 
     void renomear(String nome) {

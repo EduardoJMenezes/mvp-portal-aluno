@@ -3,7 +3,7 @@
 // Um sub-módulo na tela de montar o curso: a fila das linhas (vídeo, PDF ou questão), o botão
 // único de "Adicionar" e o que cada linha deixa fazer.
 
-import { ArrowDown, ArrowUp, CircleCheck, CornerDownRight, Eye, Paperclip, Pencil, Play, Plus, SquarePen, Tags, Trash2, Users } from "lucide-react";
+import { ArrowDown, ArrowUp, CircleCheck, CornerDownRight, Eye, Flame, Paperclip, Pencil, Play, Plus, SquarePen, Tags, Trash2, Users } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { OffCanvas } from "@/components/Camadas";
@@ -128,6 +128,7 @@ export function SecaoDoSubmodulo({
         ) : (
           <>
             <h3 className="text-[17px] font-bold tracking-[-0.01em] text-tinta">{sub.nome}</h3>
+            <OfensivaDoSubmodulo sub={sub} executar={executar} />
             <p className="text-[13px] text-suave">
               {composicao(sub.itens)}
               {semAssunto > 0 && <span title="Sem assunto, a linha não entra no que o aluno recebe para revisar">, {semAssunto} sem assunto</span>}
@@ -445,5 +446,31 @@ function Detalhe({ item, tipo }: { item: ItemCurso; tipo: Tipo }) {
       )}
       <AssuntoNaLinha item={item} />
     </p>
+  );
+}
+
+/** A caixinha "conta para a ofensiva": o que está aqui entra na meta da semana do aluno. */
+function OfensivaDoSubmodulo({ sub, executar }: { sub: SubModulo; executar: Executar }) {
+  const conta = !!sub.conta_para_ofensiva;
+  const [mudando, setMudando] = useState(false);
+  async function alternar() {
+    setMudando(true);
+    await executar(
+      () => api.definirOfensiva(sub.id, !conta),
+      conta ? `"${sub.nome}" saiu da ofensiva semanal.` : `"${sub.nome}" agora conta para a ofensiva semanal.`,
+    );
+    setMudando(false);
+  }
+  return (
+    <label
+      title="Na semana em que a agenda puser este módulo, o aluno precisa terminar o que está aqui para manter a ofensiva."
+      className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[13px] font-medium has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-acento ${
+        conta ? "border-[#e8590c] bg-atencao-fundo text-tinta" : "border-borda-campo/60 bg-papel text-suave"
+      } ${mudando ? "opacity-60" : ""}`}
+    >
+      <input type="checkbox" className="size-3.5 accent-[#e8590c]" checked={conta} disabled={mudando} onChange={() => alternar()} />
+      <Flame aria-hidden="true" className={`size-3.5 ${conta ? "text-[#e8590c]" : "text-apagado"}`} />
+      Conta para a ofensiva
+    </label>
   );
 }
