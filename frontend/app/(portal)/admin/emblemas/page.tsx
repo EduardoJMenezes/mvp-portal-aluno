@@ -71,6 +71,90 @@ function Linha({ e, aoMudar }: { e: EmblemaDoCatalogo; aoMudar: () => Promise<vo
   );
 }
 
+/**
+ * O emblema de cada arquivo, pelo código no começo do nome ("CAP-19 K01.png", "camada-k.png").
+ * O código mais longo ganha, para "OFENSIVA-1" não pegar o arquivo do "OFENSIVA-16".
+ */
+function emblemaDoArquivo(nome: string, lista: EmblemaDoCatalogo[]) {
+  const n = nome.toUpperCase();
+  return [...lista]
+    .sort((a, b) => b.codigo.length - a.codigo.length)
+    .find((e) => n.startsWith(e.codigo.toUpperCase()) && !/[0-9A-Z]/.test(n.charAt(e.codigo.length)));
+}
+
+/** Escolhe vários arquivos de uma vez e sobe cada um no emblema que o nome dele aponta. */
+function SubirVarias({ lista, aoMudar }: { lista: EmblemaDoCatalogo[]; aoMudar: () => Promise<void> }) {
+  const campo = useRef<HTMLInputElement>(null);
+  const [andamento, setAndamento] = useState("");
+  const [relatorio, setRelatorio] = useState<{ subiram: string[]; semEmblema: string[]; falharam: string[] } | null>(null);
+  const codigos = lista.map((e) => e.codigo);
+  return (
+    <Cartao className="flex flex-col gap-3 p-4">
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="min-w-0 flex-1">
+          <p className="font-semibold text-tinta">Subir várias artes de uma vez</p>
+          <p className="text-[13px] text-suave">
+            Comece o nome de cada arquivo pelo código do emblema, como “{codigos.find((c) => c.startsWith("CAP-")) ?? "CAP-19"} K01.png”, “CAMADA-K.png” ou
+            “OFENSIVA-4 Faísca.png”, e escolha todos juntos.
+          </p>
+        </div>
+        <input
+          ref={campo}
+          type="file"
+          multiple
+          accept="image/png,image/jpeg,image/webp"
+          className="sr-only"
+          aria-label="Artes de vários emblemas"
+          onChange={async (ev) => {
+            const arquivos = [...(ev.target.files ?? [])];
+            ev.target.value = "";
+            if (!arquivos.length) return;
+            const r = { subiram: [] as string[], semEmblema: [] as string[], falharam: [] as string[] };
+            setRelatorio(null);
+            for (const [i, arquivo] of arquivos.entries()) {
+              setAndamento(`Subindo ${i + 1} de ${arquivos.length}…`);
+              const e = emblemaDoArquivo(arquivo.name, lista);
+              if (!e) {
+                r.semEmblema.push(arquivo.name);
+                continue;
+              }
+              try {
+                await api.subirArteDoEmblema(e.codigo, await quadrado(arquivo));
+                r.subiram.push(e.nome);
+              } catch (ex) {
+                r.falharam.push(`${arquivo.name}: ${ex instanceof Error ? ex.message : "não subiu"}`);
+              }
+            }
+            setAndamento("");
+            setRelatorio(r);
+            await aoMudar();
+          }}
+        />
+        <Botao variante="primario" tamanho="pequeno" ocupado={!!andamento} onClick={() => campo.current?.click()}>
+          <ImageUp className="size-4" aria-hidden="true" /> {andamento || "Escolher arquivos"}
+        </Botao>
+      </div>
+      {relatorio && (
+        <div role="status" className="flex flex-col gap-1 text-[14px]">
+          <p className="text-sucesso">
+            {relatorio.subiram.length} {relatorio.subiram.length === 1 ? "arte subiu" : "artes subiram"}.
+          </p>
+          {relatorio.semEmblema.length > 0 && (
+            <p className="text-erro">
+              Sem emblema com esse código no começo do nome: {relatorio.semEmblema.join(", ")}. Códigos que existem: {codigos.join(", ")}.
+            </p>
+          )}
+          {relatorio.falharam.map((f) => (
+            <p key={f} className="text-erro">
+              {f}
+            </p>
+          ))}
+        </div>
+      )}
+    </Cartao>
+  );
+}
+
 /** As artes dos emblemas. Sem arte, o portal desenha o emblema com o ícone do capítulo. */
 export default function Emblemas() {
   const dados = useDados(() => api.catalogoDeEmblemas(), []);
@@ -87,6 +171,7 @@ export default function Emblemas() {
       <Estado {...dados} linhas={4}>
         {(lista) => (
           <>
+            <SubirVarias lista={lista} aoMudar={dados.recarregar} />
             {(["CAPITULO", "CAMADA", "OFENSIVA"] as TipoDeEmblema[]).map((tipo) => {
               const doTipo = lista.filter((e) => e.tipo === tipo);
               if (!doTipo.length) return null;
