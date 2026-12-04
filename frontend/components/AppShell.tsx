@@ -8,6 +8,8 @@ import { Suspense, useEffect, type MouseEvent, type ReactNode } from "react";
 import { api, useDados, type BotaoDoAluno, type Funcionalidade } from "@/lib/api";
 import { ehOperador, useSessao, useUsuario } from "@/lib/sessao";
 import { Botao } from "./ui";
+import { Doca } from "./sala/Doca";
+import { SalaProvider } from "./sala/useSala";
 import logo from "@/marca/logo.png";
 import marca from "@/marca/q.png";
 
@@ -49,6 +51,7 @@ const DO_OPERADOR: (Destino | Grupo)[] = [
       { href: "/admin/aulas/", rotulo: "Aulas ao vivo" },
       { href: "/admin/agenda/", rotulo: "Agenda" },
       { href: "/admin/materiais/", rotulo: "Materiais" },
+      { href: "/admin/emblemas/", rotulo: "Emblemas" },
     ],
   },
   {
@@ -65,6 +68,7 @@ const DO_OPERADOR: (Destino | Grupo)[] = [
       { href: "/admin/turmas/", rotulo: "Turmas e alunos" },
       { href: "/admin/alunos/", rotulo: "Alunos" },
       { href: "/admin/vendas/", rotulo: "Vendas" },
+      { href: "/admin/sala/", rotulo: "Sala de estudo" },
     ],
   },
 ];
@@ -241,7 +245,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     }`;
 
   return (
-    <>
+    <SalaProvider>
       <a href="#conteudo" className="sr-only z-50 rounded-campo bg-acento px-4 py-2 text-white focus:not-sr-only focus:fixed focus:left-4 focus:top-3">
         Pular para o conteúdo
       </a>
@@ -299,6 +303,21 @@ export function AppShell({ children }: { children: ReactNode }) {
               <Link href="/conta/" onClick={fecharMenu} className="mt-1 block rounded-lg px-3 py-2 text-[15px] text-tinta hover:bg-canvas">
                 Minha conta
               </Link>
+              {!operador && !usuario.trocar_senha && (
+                <>
+                  <Link href="/conquistas/" onClick={fecharMenu} className="block rounded-lg px-3 py-2 text-[15px] text-tinta hover:bg-canvas">
+                    Emblemas e boneco
+                  </Link>
+                  <Link href="/sala/" onClick={fecharMenu} className="block rounded-lg px-3 py-2 text-[15px] text-tinta hover:bg-canvas">
+                    Sala de estudo
+                  </Link>
+                </>
+              )}
+              {operador && (
+                <Link href="/sala/" onClick={fecharMenu} className="block rounded-lg px-3 py-2 text-[15px] text-tinta hover:bg-canvas">
+                  Ver a sala de estudo
+                </Link>
+              )}
               {operador && (
                 <Link href="/admin/claude/" onClick={fecharMenu} className="block rounded-lg px-3 py-2 text-[15px] text-tinta hover:bg-canvas">
                   Conectar ao Claude
@@ -312,6 +331,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
       </header>
       <div id="conteudo" className="arcos">{children}</div>
-    </>
+      <Doca />
+    </SalaProvider>
   );
 }

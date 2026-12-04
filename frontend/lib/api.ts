@@ -4,6 +4,7 @@
 // login: aqui não há token, e o JavaScript nunca o vê.
 
 import { useCallback, useEffect, useState } from "react";
+import type { Edicao, Lugar, Visual } from "./avatar";
 
 const TEMPO_LIMITE_MS = 15_000;
 
@@ -958,6 +959,88 @@ export type Ofensiva = {
   no_top: boolean;
 };
 
+// --- emblemas, boneco e sala de estudo ------------------------------------------------------------
+
+export type TipoDeEmblema = "CAPITULO" | "CAMADA" | "OFENSIVA";
+export type NivelDoEmblema = "BRONZE" | "PRATA" | "OURO" | "UNICO";
+
+/** O que basta para desenhar um emblema: a arte que o professor subiu ou o desenho do portal. */
+export type DesenhoDoEmblema = {
+  codigo: string;
+  tipo: TipoDeEmblema;
+  nome: string;
+  modulo_id?: number | null;
+  icone?: string | null;
+  camada?: string | null;
+  arte_versao?: number | null;
+};
+
+export type Emblema = DesenhoDoEmblema & { descricao: string; nivel: NivelDoEmblema; conquistado_em: string; novo: boolean };
+export type MetaDeEmblema = DesenhoDoEmblema & { como_ganhar: string; feitas: number; total: number };
+export type EmblemaNaVitrine = DesenhoDoEmblema & { nivel: NivelDoEmblema };
+export type EmblemaDoCatalogo = DesenhoDoEmblema & { descricao: string };
+
+export type PecaDoGuardaRoupa = {
+  id: string;
+  lugar: Lugar;
+  nome: string;
+  semanas: number;
+  liberada: boolean;
+  edicoes: { edicao: Exclude<Edicao, "PADRAO">; liberada: boolean; como_ganhar: string }[];
+};
+
+export type AvatarDoAluno = { visual: Visual; vitrine: string[] };
+
+export type Conquistas = {
+  cumpridas: number;
+  recorde: number;
+  emblemas: Emblema[];
+  proximos: MetaDeEmblema[];
+  guarda_roupa: PecaDoGuardaRoupa[];
+  avatar: AvatarDoAluno;
+  proxima_peca: string | null;
+};
+
+export type AtividadeNaSala = "AULA" | "CAPITULO" | "LEITURA" | "SIMULADO" | "SALA" | "NAVEGANDO";
+
+export type NaMesa = {
+  usuario_id: number;
+  nome: string;
+  equipe: boolean;
+  atividade: AtividadeNaSala;
+  detalhe: string | null;
+  ausente: boolean;
+  voce: boolean;
+  visual: Visual | null;
+  vitrine: EmblemaNaVitrine[];
+};
+
+export type MensagemDaSala = {
+  id: number;
+  autor_id: number;
+  autor: string;
+  equipe: boolean;
+  texto: string;
+  criada_em: string;
+  reacoes: { codigo: string; total: number; minha: boolean }[];
+  minha: boolean;
+  denunciei: boolean;
+  oculta: boolean;
+};
+
+export type Sala = {
+  presentes: NaMesa[];
+  mensagens: MensagemDaSala[];
+  voce: { pode_escrever: boolean; silenciado: boolean; silenciado_ate: string | null; equipe: boolean };
+  reacoes: string[];
+};
+
+export type ModeracaoDaSala = {
+  denunciadas: { mensagem_id: number; autor_id: number; autor: string; texto: string; criada_em: string; denuncias: number; oculta: boolean }[];
+  silenciados: { usuario_id: number; nome: string; ate: string | null; motivo: string | null; por: string; desde: string }[];
+  presentes: number;
+};
+
 export const api = {
   // vendas: professor
   planosDeVenda: () => pedir<PlanoDeVenda[]>("/admin/vendas/planos"),
@@ -1006,6 +1089,37 @@ export const api = {
   // aluno
   conteudo: () => pedir<ConteudoDaTurma[]>("/aluno/conteudo"),
   ofensiva: () => pedir<Ofensiva>("/aluno/ofensiva"),
+  conquistas: () => pedir<Conquistas>("/aluno/conquistas"),
+  conquistasVistas: () => pedir<{ ok: boolean }>("/aluno/conquistas/vistas", { method: "POST" }),
+  vestir: (visual: Visual, vitrine: string[]) => pedir<AvatarDoAluno>("/aluno/avatar", { method: "PUT", json: { visual, vitrine } }),
+
+  // sala de estudo
+  sala: (q: { presente: boolean; atividade?: AtividadeNaSala; modulo?: number | null; ausente?: boolean }) => {
+    const p = new URLSearchParams({ presente: String(q.presente) });
+    if (q.atividade) p.set("atividade", q.atividade);
+    if (q.modulo) p.set("modulo", String(q.modulo));
+    if (q.ausente) p.set("ausente", "true");
+    return pedir<Sala>(`/sala?${p}`);
+  },
+  sairDaSala: () => pedir<{ ok: boolean }>("/sala/sair", { method: "POST" }),
+  escreverNaSala: (texto: string) => pedir<MensagemDaSala>("/sala/mensagens", { method: "POST", json: { texto } }),
+  reagir: (mensagem: number, reacao: string) => pedir<{ ok: boolean }>(`/sala/mensagens/${mensagem}/reacoes`, { method: "POST", json: { reacao } }),
+  denunciar: (mensagem: number) => pedir<{ ok: boolean }>(`/sala/mensagens/${mensagem}/denuncia`, { method: "POST" }),
+  moderacaoDaSala: () => pedir<ModeracaoDaSala>("/admin/sala"),
+  removerDaSala: (mensagem: number) => pedir<{ ok: boolean }>(`/admin/sala/mensagens/${mensagem}`, { method: "DELETE" }),
+  devolverNaSala: (mensagem: number) => pedir<{ ok: boolean }>(`/admin/sala/mensagens/${mensagem}/devolver`, { method: "POST" }),
+  silenciar: (usuario_id: number, horas: number | null, motivo?: string) =>
+    pedir<{ ok: boolean }>("/admin/sala/silenciados", { method: "POST", json: { usuario_id, horas, motivo } }),
+  liberarNaSala: (usuario: number) => pedir<{ ok: boolean }>(`/admin/sala/silenciados/${usuario}`, { method: "DELETE" }),
+
+  // emblemas: arte que o professor sobe
+  catalogoDeEmblemas: () => pedir<EmblemaDoCatalogo[]>("/admin/emblemas"),
+  subirArteDoEmblema: (codigo: string, arquivo: Blob) => {
+    const corpo = new FormData();
+    corpo.append("arquivo", arquivo, "arte.png");
+    return pedir<{ codigo: string; arte_versao: number }>(`/admin/emblemas/${codigo}/arte`, { method: "POST", body: corpo, signal: AbortSignal.timeout(60_000) });
+  },
+  tirarArteDoEmblema: (codigo: string) => pedir<{ codigo: string }>(`/admin/emblemas/${codigo}/arte`, { method: "DELETE" }),
   questaoDaAula: (item: number) => pedir<Exercicio>(`/aluno/itens/${item}/questao`),
   progressoDoItem: (item: number) => pedir<ProgressoDoItem>(`/aluno/itens/${item}/progresso`),
   /** O aviso do player: onde o aluno está. Perto do fim, o backend conclui o vídeo sozinho. */

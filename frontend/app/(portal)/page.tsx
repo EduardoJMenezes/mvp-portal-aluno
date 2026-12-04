@@ -3,6 +3,7 @@
 import { CartaoDoModulo } from "@/components/CartaoDoModulo";
 import { BotaoLink, Cartao, Estado, Etiqueta, LinkDeSecao, Pagina, TituloDeSecao, Vazio } from "@/components/ui";
 import { LinhaDoEvento } from "@/components/Agenda";
+import { NovasConquistas } from "@/components/NovasConquistas";
 import { SuaOfensiva } from "@/components/SuaOfensiva";
 import { api, useDados, type ConteudoDaTurma, type EventoDaAgenda, type Ofensiva, type SimuladoResumo } from "@/lib/api";
 import { emBrasilia, plural } from "@/lib/formato";
@@ -26,6 +27,7 @@ export default function Inicio() {
       <Estado {...dados} linhas={4}>
         {({ simulados, conteudo, agenda, ofensiva }) => (
           <>
+            {aluno && <NovasConquistas />}
             {ofensiva && <SuaOfensiva ofensiva={ofensiva} />}
             <EstaSemana agenda={agenda} />
             <Simulados simulados={simulados} />

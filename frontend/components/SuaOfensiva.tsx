@@ -1,7 +1,7 @@
 "use client";
 
 import { Flame, Trophy } from "lucide-react";
-import { Cartao, LinkDeTitulo, Progresso, TituloDeSecao } from "@/components/ui";
+import { Cartao, LinkDeSecao, LinkDeTitulo, Progresso, TituloDeSecao } from "@/components/ui";
 import type { AndamentoDaOfensiva, Ofensiva, SituacaoDaSemana } from "@/lib/api";
 import { enderecoDoCapitulo } from "@/lib/curso";
 import { plural } from "@/lib/formato";
@@ -17,7 +17,7 @@ export function SuaOfensiva({ ofensiva }: { ofensiva: Ofensiva }) {
 
   return (
     <section className="flex flex-col gap-3" aria-labelledby="titulo-ofensiva">
-      <TituloDeSecao>
+      <TituloDeSecao acao={<LinkDeSecao href="/conquistas/">Emblemas e boneco</LinkDeSecao>}>
         <span id="titulo-ofensiva">Sua ofensiva</span>
       </TituloDeSecao>
       <div className="grid gap-4 md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">

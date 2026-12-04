@@ -133,11 +133,11 @@ public class OfensivaServico {
 
     // --- leitura do banco ----------------------------------------------------------
 
-    private record Matricula(int alunoId, int turmaId, Instant em) {}
+    record Matricula(int alunoId, int turmaId, Instant em) {}
 
-    private record Evento(int turmaId, int moduloId, String modulo, Instant inicio, Instant fim) {}
+    record Evento(int turmaId, int moduloId, String modulo, Instant inicio, Instant fim) {}
 
-    private record Linha(int id, int moduloId, boolean questao, Instant criadoEm) {}
+    record Linha(int id, int moduloId, boolean questao, Instant criadoEm) {}
 
     /** A ofensiva de cada aluno pedido (só os que têm matrícula). */
     Map<Integer, CalculoDaOfensiva.Resultado> calcular(Collection<Integer> alunos, Instant agora) {
@@ -199,7 +199,7 @@ public class OfensivaServico {
         return nomes;
     }
 
-    private List<Matricula> matriculas(Collection<Integer> alunos) {
+    List<Matricula> matriculas(Collection<Integer> alunos) {
         @SuppressWarnings("unchecked")
         List<Object[]> linhas = em.createNativeQuery("""
                 SELECT e.usuario_id, e.turma_id, e.criado_em
@@ -212,7 +212,7 @@ public class OfensivaServico {
     }
 
     /** Os eventos da agenda que ligam um módulo vivo a uma turma que o recebe. */
-    private List<Evento> eventos(Set<Integer> turmas) {
+    List<Evento> eventos(Set<Integer> turmas) {
         @SuppressWarnings("unchecked")
         List<Object[]> linhas = em.createNativeQuery("""
                 SELECT ec.turma_id, e.modulo_id, m.nome, e.inicio_em, e.fim_em
@@ -250,7 +250,7 @@ public class OfensivaServico {
     }
 
     /** Linha → turmas que a veem; linha sem restrição não aparece aqui (é de toda turma do módulo). */
-    private Map<Integer, Set<Integer>> restricoes(List<Integer> itens) {
+    Map<Integer, Set<Integer>> restricoes(List<Integer> itens) {
         if (itens.isEmpty()) {
             return Map.of();
         }
@@ -265,7 +265,7 @@ public class OfensivaServico {
     }
 
     /** Aluno → (linha → quando terminou). Questão termina na resposta; vídeo e PDF, no concluído. */
-    private Map<Integer, Map<Integer, Instant>> concluidos(Collection<Integer> alunos, List<Linha> linhas) {
+    Map<Integer, Map<Integer, Instant>> concluidos(Collection<Integer> alunos, List<Linha> linhas) {
         var questoes = linhas.stream().filter(Linha::questao).map(Linha::id).toList();
         var outras = linhas.stream().filter(l -> !l.questao()).map(Linha::id).toList();
         var mapa = new HashMap<Integer, Map<Integer, Instant>>();
@@ -292,7 +292,7 @@ public class OfensivaServico {
         }
     }
 
-    private static Instant instante(Object valor) {
+    static Instant instante(Object valor) {
         return switch (valor) {
             case Instant i -> i;
             case OffsetDateTime o -> o.toInstant();

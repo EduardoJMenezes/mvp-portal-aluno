@@ -40,7 +40,7 @@ function sortear(quantas: number): Particula[] {
 }
 
 /** As partículas, por cima de tudo e sem pegar clique. Somem sozinhas. */
-function Estouro() {
+export function Estouro() {
   const [particulas] = useState(() => sortear(54));
   return (
     <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-40 overflow-hidden">
