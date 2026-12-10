@@ -7,7 +7,8 @@ import { Aviso, Botao } from "@/components/ui";
 import { api, useDados, type Usuario } from "@/lib/api";
 import { destinoSeguro } from "@/lib/formato";
 import { inicioDe, useSessao } from "@/lib/sessao";
-import banner from "@/marca/banner-vertical.webp";
+import banner from "@/marca/banner-login.webp";
+import logoClaro from "@/marca/logo-claro.png";
 
 export default function PaginaEntrar() {
   return (
@@ -67,17 +68,25 @@ function Entrar() {
   return (
     <main className="min-h-dvh bg-canvas lg:grid lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
       {/*
-        O banner da marca. O logo e o rosto ficam nos dois terços de cima da arte, então é dali
-        que o recorte parte: no celular ele vira a faixa do topo, e no computador, a coluna
-        inteira. O terço de baixo pode ser cortado sem perder nada.
+        O banner da marca, sem pessoa: o professor pediu para não aparecer (09/12/2026). A arte
+        é só fundo, com o terço de cima livre; o logo vem por cima, do arquivo oficial, porque
+        imagem gerada deforma as letras. No celular o banner vira a faixa do topo, e no
+        computador, a coluna inteira. O terço de baixo pode ser cortado sem perder nada.
       */}
       <div className="relative isolate h-[44svh] max-h-96 min-h-64 overflow-hidden bg-tinta lg:sticky lg:top-0 lg:h-dvh lg:max-h-none">
         <Image
           src={banner}
-          alt="Professor Rodrigo Melo, de braços cruzados, diante de vidrarias de laboratório, sob o logo Rodrigo Melo"
+          alt=""
           priority
           sizes="(min-width: 1024px) 45vw, 100vw"
-          className="absolute inset-0 size-full object-cover object-[50%_6%] lg:object-top"
+          className="absolute inset-0 size-full object-cover object-top"
+        />
+        <Image
+          src={logoClaro}
+          alt="Rodrigo Melo"
+          priority
+          sizes="(min-width: 1024px) 26vw, 60vw"
+          className="absolute left-1/2 top-[12%] h-auto w-[58%] max-w-80 -translate-x-1/2 drop-shadow-[0_4px_24px_rgba(24,180,255,0.35)] lg:top-[9%] lg:w-[62%] lg:max-w-md"
         />
         <div className="absolute inset-x-0 bottom-0 hidden bg-gradient-to-t from-tinta via-tinta/85 to-transparent px-10 pb-10 pt-40 text-white lg:block xl:px-14 xl:pb-14">
           <p className="font-titulo text-[22px] uppercase leading-snug tracking-[0.28em] xl:text-2xl">
