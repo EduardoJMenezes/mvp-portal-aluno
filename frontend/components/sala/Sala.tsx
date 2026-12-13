@@ -2,12 +2,12 @@
 
 import { BookOpen, Coffee, Compass, EyeOff, FileText, Flag, MoreHorizontal, PenLine, PlayCircle, SendHorizontal, SmilePlus, Trash2, Undo2, VolumeX, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Boneco } from "@/components/Boneco";
+import { Avatar } from "@/components/Avatar";
 import { Medalha } from "@/components/Emblema";
 import { Botao, BotaoIcone, Formulario, useAcao } from "@/components/ui";
 import { api, type AtividadeNaSala, type MensagemDaSala, type NaMesa, type Sala } from "@/lib/api";
 import { VISUAL_INICIAL } from "@/lib/avatar";
-import { plural } from "@/lib/formato";
+import { plural, tempoEstudado } from "@/lib/formato";
 import { EMOJI, ROTULO_DA_ATIVIDADE } from "./useSala";
 
 const ICONE: Record<AtividadeNaSala, LucideIcon> = {
@@ -20,7 +20,7 @@ const ICONE: Record<AtividadeNaSala, LucideIcon> = {
 };
 
 export function frase(m: NaMesa): string {
-  if (m.ausente) return "saiu um instantinho";
+  if (m.ausente) return "em outra aba";
   const base = ROTULO_DA_ATIVIDADE[m.atividade];
   return m.detalhe && (m.atividade === "AULA" || m.atividade === "CAPITULO") ? `${base} do ${m.detalhe}` : base;
 }
@@ -79,65 +79,165 @@ function Parede() {
   );
 }
 
-function Mesa({ m, escala }: { m: NaMesa; escala: number }) {
+/** O balão em cima do avatar: o objetivo da sessão; na pausa, o que ele está fazendo. */
+function Balao({ m }: { m: NaMesa }) {
   const Icone = ICONE[m.atividade];
+  const texto = m.objetivo ?? (m.ausente ? "em outra aba" : "de pausa");
+  return (
+    <span
+      className={`relative mb-1 flex max-w-full items-start gap-1 rounded-lg border-2 border-[#2b2140] bg-white px-1.5 py-0.5 text-[11px] font-semibold leading-tight text-[#2b2140] shadow-sm after:absolute after:left-1/2 after:top-full after:-translate-x-1/2 after:border-[5px] after:border-transparent after:border-t-[#2b2140] after:content-[''] ${
+        m.objetivo ? "" : "text-[#7a6a8a]"
+      }`}
+    >
+      <Icone aria-hidden="true" className="size-3 shrink-0" />
+      <span className="line-clamp-2 break-words">{texto}</span>
+    </span>
+  );
+}
+
+/** A carteira vazia: mesa e cadeira, no tamanho do avatar sentado. */
+function CarteiraVazia({ escala }: { escala: number }) {
+  return (
+    <svg viewBox="0 0 32 48" width={32 * escala} height={48 * escala} shapeRendering="crispEdges" aria-hidden="true">
+      {/* o encosto da cadeira vazia atrás da mesa */}
+      <rect x="9" y="20" width="14" height="14" fill="#6e4529" />
+      <rect x="10" y="21" width="12" height="13" fill="#8a5a37" />
+      <rect x="0" y="33" width="32" height="1" fill="#2b2140" />
+      <rect x="0" y="34" width="32" height="2" fill="#8a5a37" />
+      <rect x="0" y="36" width="32" height="9" fill="#b07a4f" />
+      <rect x="0" y="44" width="32" height="1" fill="#8a5a37" />
+      <rect x="0" y="45" width="32" height="1" fill="#2b2140" />
+    </svg>
+  );
+}
+
+/** Quem está sentado: balão com o objetivo, o avatar à mesa e o nome. */
+function Ocupado({ m, escala }: { m: NaMesa; escala: number }) {
   const visual = m.visual ?? VISUAL_INICIAL;
   return (
-    <li className="flex flex-col items-center gap-1" title={`${m.nome}: ${frase(m)}`}>
-      <span
-        className={`flex max-w-full items-center gap-1 truncate rounded-full px-2 py-0.5 text-[12px] font-semibold shadow-sm ${
-          m.voce ? "bg-acento text-white" : m.equipe ? "bg-atencao-fundo text-atencao" : "bg-papel/95 text-tinta"
-        }`}
-      >
-        <Icone aria-hidden="true" className="size-3.5 shrink-0" />
-        <span className="truncate">{m.voce ? "Você" : m.nome}</span>
+    <>
+      <Balao m={m} />
+      <span className="relative">
+        <Avatar visual={visual} escala={escala} apagado={m.ausente} />
+        {m.ausente && <span aria-hidden="true" className="absolute right-1 top-0 font-titulo text-[13px] font-bold text-suave motion-safe:animate-pulse">z z</span>}
+        {m.vitrine.length > 0 && (
+          <span className="absolute bottom-1 left-1/2 flex -translate-x-1/2 gap-0.5">
+            {m.vitrine.map((e) => (
+              <Medalha key={e.codigo} emblema={e} nivel={e.nivel} tamanho="pino" />
+            ))}
+          </span>
+        )}
       </span>
-      {m.equipe ? (
-        <span className="grid place-items-center rounded-lg bg-atencao-fundo px-3 py-2 text-[12px] font-semibold text-atencao" style={{ width: 32 * escala }}>
-          Equipe
-        </span>
-      ) : (
-        <span className="relative">
-          <Boneco visual={visual} escala={escala} apagado={m.ausente} />
-          {m.ausente && <span aria-hidden="true" className="absolute right-1 top-0 font-titulo text-[13px] font-bold text-suave motion-safe:animate-pulse">z z</span>}
-          {m.vitrine.length > 0 && (
-            <span className="absolute bottom-1 left-1/2 flex -translate-x-1/2 gap-0.5">
-              {m.vitrine.map((e) => (
-                <Medalha key={e.codigo} emblema={e} nivel={e.nivel} tamanho="pino" />
-              ))}
-            </span>
-          )}
-        </span>
-      )}
-      <span className="sr-only">{frase(m)}</span>
+      <span
+        className={`mt-0.5 max-w-full truncate rounded-full px-2 py-0.5 text-[11px] font-semibold shadow-sm ${m.voce ? "bg-acento text-white" : "bg-papel/95 text-tinta"}`}
+      >
+        {m.voce ? "Você" : m.nome}
+      </span>
+    </>
+  );
+}
+
+function Lugar({ numero, m, escala, escolhendo, escolhido, aoEscolher }: { numero: number; m?: NaMesa; escala: number; escolhendo: boolean; escolhido: boolean; aoEscolher?: (n: number) => void }) {
+  // Ele mesmo sentado no lugar dele conta como livre quando escolhe de novo.
+  const livre = !m || (escolhendo && m.voce);
+  if (escolhendo && livre) {
+    return (
+      <li className="flex flex-col items-center justify-end">
+        <button
+          type="button"
+          onClick={() => aoEscolher?.(numero)}
+          aria-pressed={escolhido}
+          aria-label={`Lugar ${numero}${escolhido ? ", escolhido" : ", livre"}`}
+          className={`flex flex-col items-center rounded-lg border-2 p-1 transition-transform active:scale-95 ${
+            escolhido ? "border-acento bg-lilas/80 shadow-suave" : "border-dashed border-[#8a5a37]/60 hover:border-acento hover:bg-lilas/50"
+          }`}
+        >
+          <span className={`mb-1 rounded-full px-1.5 text-[11px] font-bold tabular-nums ${escolhido ? "bg-acento text-white" : "bg-papel/90 text-[#5b4636]"}`}>{escolhido ? "Aqui" : numero}</span>
+          <CarteiraVazia escala={escala} />
+        </button>
+      </li>
+    );
+  }
+  return (
+    <li className="flex min-w-0 max-w-full flex-col items-center justify-end" title={m ? `${m.nome}: ${m.objetivo ?? frase(m)}` : `Lugar ${numero}, livre`}>
+      {m ? <Ocupado m={m} escala={escala} /> : <span className="opacity-60"><CarteiraVazia escala={escala} /></span>}
+      {m && <span className="sr-only">{m.objetivo ? `Objetivo: ${m.objetivo}. ` : ""}{frase(m)}</span>}
     </li>
   );
 }
 
 /**
- * A sala vista de frente: a parede do fundo e as mesas de quem está estudando. `compacta`: a do
- * painel, com bonecos menores.
+ * A sala inteira: a parede do fundo e os lugares numerados, ocupados ou livres. `escolhendo`: a
+ * tela de entrar, em que os livres viram botões.
  */
-export function QuadroDaSala({ sala, compacta = false }: { sala: Sala | null; compacta?: boolean }) {
+export function MapaDaSala({ sala, escolhendo = false, escolhido, aoEscolher }: { sala: Sala | null; escolhendo?: boolean; escolhido?: number | null; aoEscolher?: (n: number) => void }) {
   const presentes = sala?.presentes ?? [];
-  const estudando = presentes.filter((p) => !p.equipe);
-  const escala = compacta ? 2 : 3;
+  const porLugar = new Map(presentes.map((p) => [p.lugar, p]));
+  const lugares = sala?.lugares ?? 24;
+  const estudando = presentes.length;
   return (
     <div className="overflow-hidden rounded-cartao border-2 border-[#2b2140] bg-[#f3e9dc]">
-      <div className="relative h-16 bg-[#e9dcff] sm:h-24" style={compacta ? { height: 56 } : undefined}>
+      <div className="relative h-16 bg-[#e9dcff] sm:h-24">
         <Parede />
       </div>
       <div className="sala-chao px-2 pb-3 pt-2">
         <p className="mb-2 text-center text-[12px] font-semibold text-[#5b4636]">
-          {estudando.length ? `${plural(estudando.length, "pessoa estudando", "pessoas estudando")} agora` : "A sala está vazia. Que tal ser a primeira mesa?"}
+          {escolhendo ? "Toque num lugar livre." : estudando ? `${plural(estudando, "pessoa estudando", "pessoas estudando")} agora` : "A sala está vazia. Que tal ser o primeiro lugar ocupado?"}
         </p>
-        <ul className={`grid justify-items-center gap-x-1 gap-y-3 ${compacta ? "grid-cols-4" : "grid-cols-3 sm:grid-cols-4 lg:grid-cols-6"}`}>
-          {presentes.map((m) => (
-            <Mesa key={m.usuario_id} m={m} escala={escala} />
+        <ul className="grid grid-cols-4 items-end justify-items-center gap-x-1 gap-y-2 sm:grid-cols-6">
+          {Array.from({ length: lugares }, (_, i) => i + 1).map((n) => (
+            <Lugar key={n} numero={n} m={porLugar.get(n)} escala={2} escolhendo={escolhendo} escolhido={escolhido === n} aoEscolher={aoEscolher} />
           ))}
         </ul>
       </div>
     </div>
+  );
+}
+
+/** A sala do painel do canto: só quem está sentado, com o balão de cada um. */
+export function QuadroDaSala({ sala }: { sala: Sala | null }) {
+  const presentes = sala?.presentes ?? [];
+  return (
+    <div className="overflow-hidden rounded-cartao border-2 border-[#2b2140] bg-[#f3e9dc]">
+      <div className="relative bg-[#e9dcff]" style={{ height: 48 }}>
+        <Parede />
+      </div>
+      <div className="sala-chao px-2 pb-3 pt-2">
+        {presentes.length === 0 ? (
+          <p className="py-2 text-center text-[12px] font-semibold text-[#5b4636]">A sala está vazia. Que tal ser o primeiro lugar ocupado?</p>
+        ) : (
+          <ul className="grid grid-cols-[repeat(auto-fill,minmax(6.5rem,1fr))] items-end justify-items-center gap-x-1 gap-y-2">
+            {presentes.map((m) => (
+              <Lugar key={m.usuario_id} numero={m.lugar} m={m} escala={2} escolhendo={false} escolhido={false} />
+            ))}
+          </ul>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** Os membros da sala, como no Thetawave: avatar, nome, objetivo e o tempo estudado na semana. */
+export function Membros({ sala }: { sala: Sala | null }) {
+  const presentes = [...(sala?.presentes ?? [])].sort((a, b) => b.segundos_na_semana - a.segundos_na_semana);
+  if (!presentes.length) return <p className="px-2 py-6 text-center text-[13px] text-suave">Ninguém na sala agora.</p>;
+  return (
+    <ul className="flex flex-col gap-1" aria-label="Quem está na sala">
+      {presentes.map((m) => (
+        <li key={m.usuario_id} className={`flex items-center gap-3 rounded-lg px-2 py-1.5 ${m.voce ? "bg-lilas" : ""}`}>
+          <span className="grid size-11 shrink-0 place-items-center overflow-hidden rounded-full border border-borda bg-[#f3e9dc]">
+            <Avatar visual={m.visual ?? VISUAL_INICIAL} escala={1.5} pose="em-pe" soCabeca apagado={m.ausente} />
+          </span>
+          <span className="flex min-w-0 flex-1 flex-col">
+            <span className="truncate text-[14px] font-semibold text-tinta">{m.voce ? "Você" : m.nome}</span>
+            <span className="truncate text-[13px] text-suave">{m.objetivo ?? (m.ausente ? "em outra aba" : "de pausa")}</span>
+          </span>
+          <span className="shrink-0 rounded-full border border-borda bg-papel px-2.5 py-0.5 text-[12px] tabular-nums text-tinta-2" title="Estudado na sala desde segunda">
+            {tempoEstudado(m.segundos_na_semana)}
+          </span>
+        </li>
+      ))}
+    </ul>
   );
 }
 

@@ -2,7 +2,7 @@
 
 import { Flame, Lock, Sparkles, Star } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { Boneco } from "@/components/Boneco";
+import { Avatar } from "@/components/Avatar";
 import { Medalha, MOLDURA } from "@/components/Emblema";
 import { Abas, Aviso, Botao, BotaoLink, Cartao, Estado, Etiqueta, Pagina, Progresso, TituloDeSecao, Vazio } from "@/components/ui";
 import { api, useDados, type Conquistas, type Emblema, type PecaDoGuardaRoupa } from "@/lib/api";
@@ -21,7 +21,7 @@ import { dataCurta, plural } from "@/lib/formato";
 import { useUsuario } from "@/lib/sessao";
 
 /**
- * Os emblemas do aluno e o guarda-roupa do boneco da sala. Tudo o que aparece bloqueado mostra o
+ * Os emblemas do aluno e o guarda-roupa do avatar da sala. Tudo o que aparece bloqueado mostra o
  * caminho até ele (nunca a comparação com os colegas).
  */
 export default function MinhasConquistas() {
@@ -34,7 +34,7 @@ export default function MinhasConquistas() {
   }, [novos, usuario.previa]);
 
   return (
-    <Pagina titulo="Emblemas e boneco" legenda="Cada capítulo fechado vira um emblema, e cada semana cumprida da ofensiva libera uma peça nova para o seu boneco da sala de estudo.">
+    <Pagina titulo="Emblemas e avatar" legenda="Cada capítulo fechado vira um emblema, e cada semana cumprida da ofensiva libera uma peça nova para o seu avatar da sala de estudo.">
       <Estado {...dados} linhas={4}>
         {(c) => (
           <>
@@ -175,7 +175,7 @@ function GuardaRoupa({ conquistas, aoSalvar, previa }: { conquistas: Conquistas;
     <Cartao className="grid gap-5 p-5 md:grid-cols-[auto_minmax(0,1fr)]">
       <div className="flex flex-col items-center gap-3">
         <div className="rounded-cartao border-2 border-[#2b2140] bg-[#e9dcff] p-3">
-          <Boneco visual={visual} escala={6} titulo="O seu boneco" />
+          <Avatar visual={visual} escala={5} pose="em-pe" titulo="O seu avatar" />
         </div>
         <p className="flex items-center gap-1.5 text-[14px] text-tinta">
           <Sparkles className="size-4 text-atencao-vivo" aria-hidden="true" />
@@ -184,13 +184,13 @@ function GuardaRoupa({ conquistas, aoSalvar, previa }: { conquistas: Conquistas;
         {conquistas.proxima_peca && <p className="max-w-64 text-center text-[13px] text-suave">Próxima peça: {conquistas.proxima_peca}.</p>}
         <div className="flex flex-wrap justify-center gap-2">
           <Botao variante="primario" onClick={salvar} disabled={!mudou || previa}>
-            Salvar boneco
+            Salvar avatar
           </Botao>
           <BotaoLink href="/sala/" variante="neutro">
             Ir para a sala
           </BotaoLink>
         </div>
-        {salvo && !mudou && <p role="status" className="text-[13px] text-sucesso">Salvo. A sala já mostra o boneco novo.</p>}
+        {salvo && !mudou && <p role="status" className="text-[13px] text-sucesso">Salvo. A sala já mostra o avatar novo.</p>}
         {erro && <p role="alert" className="text-[13px] text-erro">{erro}</p>}
         {previa && <Aviso tom="atencao">Na prévia do aluno nada é gravado.</Aviso>}
       </div>
@@ -229,7 +229,7 @@ function Aparencia({ visual, trocar }: { visual: Visual; trocar: (p: Partial<Vis
       <Grupo titulo="Cabelo">
         {Object.entries(CABELOS).map(([id, c]) => (
           <Azulejo key={id} escolhido={visual.cabelo === id} onClick={() => trocar({ cabelo: id })} rotulo={c.rotulo}>
-            <Boneco visual={{ ...visual, cabelo: id, cabeca: null }} escala={2} />
+            <Avatar visual={{ ...visual, cabelo: id, cabeca: null }} escala={2} pose="em-pe" soCabeca />
             {c.rotulo}
           </Azulejo>
         ))}
@@ -272,7 +272,7 @@ function Pecas({ lugar, visual, pecas, trocar }: { lugar: Lugar; visual: Visual;
       <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 xl:grid-cols-5">
         {opcional && (
           <Azulejo escolhido={!atual} onClick={() => trocar({ [campo]: null })} rotulo="Nenhum">
-            <Boneco visual={{ ...visual, [campo]: null }} escala={2} />
+            <Avatar visual={{ ...visual, [campo]: null }} escala={2} pose="em-pe" />
             Nenhum
           </Azulejo>
         )}
@@ -284,7 +284,7 @@ function Pecas({ lugar, visual, pecas, trocar }: { lugar: Lugar; visual: Visual;
             onClick={() => trocar({ [campo]: p.id })}
             rotulo={p.liberada ? p.nome : `${p.nome}: libera com ${plural(p.semanas, "semana cumprida", "semanas cumpridas")}`}
           >
-            <Boneco visual={{ ...visual, [campo]: p.id }} escala={2} />
+            <Avatar visual={{ ...visual, [campo]: p.id }} escala={2} pose="em-pe" />
             <span className="leading-tight">{p.nome}</span>
             {!p.liberada && (
               <span className="flex items-center gap-1 text-[11px] text-suave">
@@ -312,7 +312,7 @@ function Pecas({ lugar, visual, pecas, trocar }: { lugar: Lugar; visual: Visual;
                   onClick={() => trocar({ [campo]: escreverPeca(escolhida.id, e) })}
                   rotulo={liberada ? `Edição ${EDICAO[e].rotulo}` : `Edição ${EDICAO[e].rotulo}: ${info?.como_ganhar}`}
                 >
-                  <Boneco visual={{ ...visual, [campo]: escreverPeca(escolhida.id, e) }} escala={2} />
+                  <Avatar visual={{ ...visual, [campo]: escreverPeca(escolhida.id, e) }} escala={2} pose="em-pe" />
                   <span className="flex items-center gap-1">
                     {Icone && <Icone className="size-3.5" aria-hidden="true" />}
                     {EDICAO[e].rotulo}

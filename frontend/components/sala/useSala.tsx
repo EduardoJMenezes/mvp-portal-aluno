@@ -2,7 +2,7 @@
 
 import { usePathname } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { api, type AtividadeNaSala, type Sala } from "@/lib/api";
+import { api, type AtividadeNaSala, type Sala, type SessaoDaSala } from "@/lib/api";
 import { ehOperador, useUsuario } from "@/lib/sessao";
 
 // A sala de estudo mora no AppShell, que não desmonta quando o aluno navega: é assim que ele entra
@@ -33,13 +33,30 @@ export const ROTULO_DA_ATIVIDADE: Record<AtividadeNaSala, string> = {
 
 export const EMOJI: Record<string, string> = { joinha: "👍", fogo: "🔥", risada: "😂", ideia: "💡", quimica: "🧪", coracao: "💜" };
 
+/** Quanto dura a pausa sugerida entre uma sessão e outra. */
+export const MINUTOS_DA_PAUSA = 5;
+
 type Contexto = {
   /** Pode usar a sala: aluno matriculado, professor ou prévia. */
   disponivel: boolean;
-  /** Ocupa uma mesa (o professor e a prévia só olham). */
+  /** Ocupa um lugar (o professor e a prévia só olham). */
   podeSentar: boolean;
+  /** Está sentado: o servidor guarda o lugar dele (com sessão aberta ou de pausa). */
   naSala: boolean;
-  entrar: () => void;
+  /** A sessão aberta, ou nula na pausa. */
+  sessao: SessaoDaSala | null;
+  /** A sessão que acabou de chegar ao fim, para comemorar e oferecer a próxima. */
+  concluida: SessaoDaSala | null;
+  /** Fim da pausa sugerida, se ele escolheu pausar. */
+  pausaAte: number | null;
+  pausar: () => void;
+  /** A tela de entrar (tempo, objetivo e lugar) está aberta. */
+  entrando: boolean;
+  /** Abre a tela de entrar; `continuar`: mais uma sessão com o objetivo da última. */
+  abrirEntrada: () => void;
+  fecharEntrada: () => void;
+  comecar: (s: { minutos: number; objetivo: string; lugar: number }) => Promise<void>;
+  desistir: () => Promise<void>;
   sair: () => void;
   aberta: boolean;
   setAberta: (v: boolean) => void;
@@ -77,6 +94,9 @@ export function SalaProvider({ children }: { children: ReactNode }) {
   }, [caminho]);
 
   const [naSala, setNaSala] = useState(false);
+  const [entrando, setEntrando] = useState(false);
+  const [concluida, setConcluida] = useState<SessaoDaSala | null>(null);
+  const [pausaAte, setPausaAte] = useState<number | null>(null);
   const [aberta, setAbertaJa] = useState(false);
   const [naPagina, setNaPagina] = useState(false);
   const [sala, setSala] = useState<Sala | null>(null);
@@ -131,16 +151,71 @@ export function SalaProvider({ children }: { children: ReactNode }) {
     if (presente) void atualizar();
   }, [presente, atividade, modulo, oculto, atualizar]);
 
-  const entrar = useCallback(() => {
-    localStorage.setItem(CHAVE, "1");
-    setNaSala(true);
-  }, []);
+  const comecar = useCallback(
+    async (s: { minutos: number; objetivo: string; lugar: number }) => {
+      const p = parametros.current;
+      await api.comecarSessao({ ...s, atividade: p.atividade, modulo: p.modulo });
+      localStorage.setItem(CHAVE, "1");
+      setNaSala(true);
+      parametros.current = { ...p, presente: true };
+      setConcluida(null);
+      setPausaAte(null);
+      setEntrando(false);
+      await atualizar();
+    },
+    [atualizar],
+  );
+
+  const desistir = useCallback(async () => {
+    await api.desistirDaSessao();
+    setConcluida(null);
+    await atualizar();
+  }, [atualizar]);
 
   const sair = useCallback(() => {
     localStorage.removeItem(CHAVE);
     setNaSala(false);
-    void api.sairDaSala().catch(() => {});
+    setConcluida(null);
+    setPausaAte(null);
+    void api
+      .sairDaSala()
+      .catch(() => {})
+      .finally(() => void atualizar());
+  }, [atualizar]);
+
+  const sessao = presente ? (sala?.voce.sessao ?? null) : null;
+  const sentado = presente && sala?.voce.lugar != null;
+
+  // A sessão chegou ao fim aqui na tela: comemora uma vez. O servidor fecha a sessão sozinho na
+  // próxima pergunta (o relógio é dele).
+  const ultimaSessao = useRef<SessaoDaSala | null>(null);
+  useEffect(() => {
+    if (sessao) ultimaSessao.current = sessao;
+    const s = ultimaSessao.current;
+    if (!s) return;
+    const falta = new Date(s.fim_previsto).getTime() - Date.now();
+    const id = setTimeout(() => {
+      if (ultimaSessao.current?.id === s.id) {
+        setConcluida(s);
+        ultimaSessao.current = null;
+        void atualizar();
+      }
+    }, Math.max(0, falta) + 300);
+    return () => clearTimeout(id);
+  }, [sessao, atualizar]);
+  // Desistiu ou saiu: não há o que comemorar.
+  useEffect(() => {
+    if (!sessao && ultimaSessao.current && new Date(ultimaSessao.current.fim_previsto).getTime() > Date.now()) {
+      ultimaSessao.current = null;
+    }
+  }, [sessao]);
+
+  const pausar = useCallback(() => {
+    setConcluida(null);
+    setPausaAte(Date.now() + MINUTOS_DA_PAUSA * 60_000);
   }, []);
+  const abrirEntrada = useCallback(() => setEntrando(true), []);
+  const fecharEntrada = useCallback(() => setEntrando(false), []);
 
   const ultimaId = sala?.mensagens.at(-1)?.id ?? 0;
   const naoLidas = useMemo(
@@ -163,8 +238,16 @@ export function SalaProvider({ children }: { children: ReactNode }) {
   const valor: Contexto = {
     disponivel,
     podeSentar,
-    naSala: presente,
-    entrar,
+    naSala: sentado,
+    sessao,
+    concluida,
+    pausaAte,
+    pausar,
+    entrando,
+    abrirEntrada,
+    fecharEntrada,
+    comecar,
+    desistir,
     sair,
     aberta,
     setAberta,

@@ -17,7 +17,7 @@ export function SuaOfensiva({ ofensiva }: { ofensiva: Ofensiva }) {
 
   return (
     <section className="flex flex-col gap-3" aria-labelledby="titulo-ofensiva">
-      <TituloDeSecao acao={<LinkDeSecao href="/conquistas/">Emblemas e boneco</LinkDeSecao>}>
+      <TituloDeSecao acao={<LinkDeSecao href="/conquistas/">Emblemas e avatar</LinkDeSecao>}>
         <span id="titulo-ofensiva">Sua ofensiva</span>
       </TituloDeSecao>
       <div className="grid gap-4 md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">

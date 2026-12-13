@@ -28,9 +28,12 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * A sala de estudo online: quem está estudando agora, o que está fazendo, e o chat com reações.
  *
- * <p>Decidido com o Eduardo em 02 e 03/12/2026: sala em pixel art, sem andar; cada aluno tem uma
- * mesa com o boneco dele e os emblemas que escolheu expor; o status sai sozinho da tela em que ele
+ * <p>Decidido com o Eduardo em 02 e 03/12/2026: sala em pixel art, sem andar; cada aluno tem um
+ * lugar com o avatar dele e os emblemas que escolheu expor; o status sai sozinho da tela em que ele
  * está (assistindo aula, no capítulo, lendo, no simulado); chat com moderação e reações.
+ *
+ * <p>Desde 13/12/2026, entrar na sala é começar uma sessão de estudo, como um Pomodoro: tempo,
+ * objetivo e lugar ({@link SessoesDaSala}). O objetivo vai num balão em cima do avatar.
  *
  * <p>Uma sala só para o curso todo: é onde os alunos de turmas diferentes se encontram. Nada de
  * conteúdo de turma passa por aqui: o status diz "na aula do K02", não a aula.
@@ -51,7 +54,8 @@ public class SalaServico {
     static final int MENSAGENS_POR_MINUTO = 8;
     static final int DENUNCIAS_PARA_ESCONDER = 3;
     static final int HISTORICO = 80;
-    static final Duration VALIDADE_DO_BONECO = Duration.ofSeconds(60);
+    static final Duration VALIDADE_DO_AVATAR = Duration.ofSeconds(60);
+    static final Duration VALIDADE_DO_TEMPO = Duration.ofSeconds(15);
 
     /** As reações possíveis: o portal desenha cada uma. */
     public static final List<String> REACOES = List.of("joinha", "fogo", "risada", "ideia", "quimica", "coracao");
@@ -60,30 +64,42 @@ public class SalaServico {
 
     private final JdbcTemplate jdbc;
     private final ConquistasServico conquistas;
+    private final SessoesDaSala sessoes;
 
     private final Map<Integer, Presenca> presentes = new ConcurrentHashMap<>();
     private final Map<Integer, Deque<Instant>> envios = new ConcurrentHashMap<>();
-    private final Map<Integer, BonecoGuardado> bonecos = new ConcurrentHashMap<>();
+    private final Map<Integer, AvatarGuardado> avatares = new ConcurrentHashMap<>();
     private final Map<Long, String> rotulos = new ConcurrentHashMap<>();
     private volatile List<MensagemGuardada> historico;
+    private volatile TempoGuardado tempoDaSemana;
 
-    public SalaServico(JdbcTemplate jdbc, ConquistasServico conquistas) {
+    public SalaServico(JdbcTemplate jdbc, ConquistasServico conquistas, SessoesDaSala sessoes) {
         this.jdbc = jdbc;
         this.conquistas = conquistas;
+        this.sessoes = sessoes;
     }
 
+    /** {@code sessao}: a aberta, nula entre uma sessão e outra (ele continua no lugar, de pausa). */
     private record Presenca(int usuarioId, String nome, boolean equipe, Atividade atividade, String detalhe,
-            boolean ausente, Instant visto, Instant entrou) {}
+            boolean ausente, Instant visto, Instant entrou, int lugar, SessoesDaSala.Sessao sessao) {}
 
-    private record BonecoGuardado(ConquistasServico.NaSala boneco, Instant em) {}
+    private record AvatarGuardado(ConquistasServico.NaSala avatar, Instant em) {}
+
+    private record TempoGuardado(Map<Integer, Long> segundos, Set<Integer> de, Instant em) {}
 
     private record MensagemGuardada(int id, int autorId, String autor, boolean equipe, String texto, Instant em,
             boolean oculta, Map<String, Set<Integer>> reacoes, Set<Integer> denunciantes) {}
 
     // --- o que a tela recebe -----------------------------------------------------------------
 
+    /**
+     * Quem está na sala, no lugar dele. {@code objetivo} e {@code fimPrevisto}: os da sessão aberta,
+     * nulos na pausa entre uma sessão e outra. {@code segundosNaSemana}: o que ele estudou na sala
+     * desde segunda.
+     */
     public record NaMesa(int usuarioId, String nome, boolean equipe, Atividade atividade, String detalhe,
-            boolean ausente, boolean voce, GuardaRoupa.Visual visual, List<ConquistasServico.NaVitrine> vitrine) {}
+            boolean ausente, boolean voce, GuardaRoupa.Visual visual, List<ConquistasServico.NaVitrine> vitrine,
+            int lugar, String objetivo, Instant fimPrevisto, long segundosNaSemana) {}
 
     public record Reacao(String codigo, int total, boolean minha) {}
 
@@ -91,9 +107,15 @@ public class SalaServico {
             List<Reacao> reacoes, boolean minha, boolean denunciei, boolean oculta) {}
 
     /** {@code silenciadoAte}: nulo e {@code silenciado} verdadeiro é "até a equipe liberar". */
-    public record Voce(boolean podeEscrever, boolean silenciado, Instant silenciadoAte, boolean equipe) {}
+    /**
+     * {@code lugar} nulo: ele não está sentado (entra escolhendo tempo, objetivo e lugar).
+     * {@code sessao}: a aberta, nula na pausa.
+     */
+    public record Voce(boolean podeEscrever, boolean silenciado, Instant silenciadoAte, boolean equipe,
+            Integer lugar, SessoesDaSala.Sessao sessao) {}
 
-    public record Sala(List<NaMesa> presentes, List<Mensagem> mensagens, Voce voce, List<String> reacoes) {}
+    public record Sala(List<NaMesa> presentes, List<Mensagem> mensagens, Voce voce, List<String> reacoes,
+            int lugares) {}
 
     /**
      * O retrato da sala para quem pergunta. {@code presente}: ele está na sala (a pergunta vale
@@ -103,23 +125,27 @@ public class SalaServico {
             Instant agora) {
         exigirAcesso(ident);
         var eu = ident.usuarioId();
-        if (presente && !ident.emPrevia()) {
-            var antes = presentes.get(eu);
-            presentes.put(eu, new Presenca(eu, nomeCurto(ident.nome()), ident.eOperador(),
-                    atividade == null ? Atividade.NAVEGANDO : atividade, rotulo(ident, moduloId),
-                    ausente, agora, antes == null ? agora : antes.entrou()));
+        limparQuemSaiu(agora);
+        if (presente && !ident.emPrevia() && !ident.eOperador()) {
+            sentar(ident, atividade, moduloId, ausente, agora);
         } else if (!presente) {
             presentes.remove(eu);
         }
-        presentes.values().removeIf(p -> Duration.between(p.visto(), agora).compareTo(PRESENCA) > 0);
 
         var ordenados = presentes.values().stream()
-                .sorted(Comparator.comparing(Presenca::entrou).thenComparing(Presenca::usuarioId)).toList();
-        var bonecos = bonecos(ordenados.stream().filter(p -> !p.equipe()).map(Presenca::usuarioId).toList(), agora);
+                .sorted(Comparator.comparing(Presenca::lugar).thenComparing(Presenca::usuarioId)).toList();
+        var ids = ordenados.stream().map(Presenca::usuarioId).toList();
+        var avatares = avatares(ids, agora);
+        var segundos = tempoDaSemana(agora);
+        var calados = calados(agora);
         var mesas = ordenados.stream().map(p -> {
-            var b = bonecos.get(p.usuarioId());
-            return new NaMesa(p.usuarioId(), p.nome(), p.equipe(), p.atividade(), p.detalhe(), p.ausente(),
-                    p.usuarioId() == eu, b == null ? null : b.visual(), b == null ? List.of() : b.vitrine());
+            var b = avatares.get(p.usuarioId());
+            var s = p.sessao() != null && p.sessao().fimPrevisto().isAfter(agora) ? p.sessao() : null;
+            // Quem a equipe silenciou continua estudando, mas o objetivo dele não aparece.
+            var objetivo = s == null || (calados.contains(p.usuarioId()) && p.usuarioId() != eu) ? null : s.objetivo();
+            return new NaMesa(p.usuarioId(), p.nome(), p.equipe(), p.atividade(), p.detalhe(), p.ausente() || sumiu(p, agora),
+                    p.usuarioId() == eu, b == null ? null : b.visual(), b == null ? List.of() : b.vitrine(),
+                    p.lugar(), objetivo, s == null ? null : s.fimPrevisto(), segundos.getOrDefault(p.usuarioId(), 0L));
         }).toList();
 
         var equipe = ident.eOperador();
@@ -131,19 +157,156 @@ public class SalaServico {
                                 .toList(),
                         m.autorId() == eu, m.denunciantes().contains(eu), m.oculta()))
                 .toList();
-        return new Sala(mesas, mensagens, voce(ident, agora), REACOES);
+        return new Sala(mesas, mensagens, voce(ident, agora), REACOES, SessoesDaSala.LUGARES);
     }
 
-    public void sair(Identidade ident) {
+    /**
+     * O sinal de vida de quem está sentado. Quem não tem lugar (nunca entrou, ou o servidor
+     * reiniciou e a sessão acabou) fica de fora até entrar de novo; quem tem sessão aberta volta
+     * ao lugar dela, ou ao primeiro livre se alguém sentou ali.
+     */
+    private void sentar(Identidade ident, Atividade atividade, Integer moduloId, boolean ausente, Instant agora) {
+        var eu = ident.usuarioId();
+        var sessao = sessoes.sinal(eu, agora).orElse(null);
+        var antes = presentes.get(eu);
+        Integer lugar = antes != null ? Integer.valueOf(antes.lugar()) : sessao != null ? Integer.valueOf(sessao.lugar()) : null;
+        if (lugar == null) {
+            return;
+        }
+        synchronized (presentes) {
+            if (ocupado(lugar, eu)) {
+                lugar = livre(eu);
+                if (lugar == null) {
+                    return;
+                }
+                if (sessao != null) {
+                    sessoes.trocarLugar(sessao.id(), lugar);
+                    sessao = new SessoesDaSala.Sessao(sessao.id(), sessao.objetivo(), lugar, sessao.minutos(),
+                            sessao.comecouEm(), sessao.fimPrevisto());
+                }
+            }
+            presentes.put(eu, new Presenca(eu, nomeCurto(ident.nome()), false,
+                    atividade == null ? Atividade.NAVEGANDO : atividade, rotulo(ident, moduloId),
+                    ausente, agora, antes == null ? agora : antes.entrou(), lugar, sessao));
+        }
+    }
+
+    /**
+     * Sem notícia por {@link #PRESENCA}, ele saiu, a não ser que a sessão dele ainda esteja
+     * correndo: aí ele continua sentado, "em outra aba", até o fim dela (o celular congela a
+     * página em segundo plano, e quem foi pesquisar não sai da sala).
+     */
+    private void limparQuemSaiu(Instant agora) {
+        presentes.values().removeIf(p -> sumiu(p, agora)
+                && (p.sessao() == null || !p.sessao().fimPrevisto().isAfter(agora)));
+    }
+
+    private static boolean sumiu(Presenca p, Instant agora) {
+        return Duration.between(p.visto(), agora).compareTo(PRESENCA) > 0;
+    }
+
+    private boolean ocupado(int lugar, int eu) {
+        return presentes.values().stream().anyMatch(p -> p.usuarioId() != eu && p.lugar() == lugar);
+    }
+
+    private Integer livre(int eu) {
+        for (int l = 1; l <= SessoesDaSala.LUGARES; l++) {
+            if (!ocupado(l, eu)) {
+                return l;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Entrar na sala (ou começar mais uma sessão): tempo, objetivo e lugar. A sessão aberta, se
+     * houver, fecha com o que ele já estudou.
+     */
+    @Transactional
+    public SessoesDaSala.Sessao comecarSessao(Identidade ident, int minutos, String objetivo, int lugar,
+            Atividade atividade, Integer moduloId, Instant agora) {
+        exigirAcesso(ident);
+        ident.exigirQueGrave("começar uma sessão na sala");
+        if (ident.eOperador()) {
+            throw new RegraDeNegocio("A equipe olha a sala sem ocupar lugar: os lugares são dos alunos.");
+        }
+        var eu = ident.usuarioId();
+        limparQuemSaiu(agora);
+        synchronized (presentes) {
+            if (lugar >= 1 && lugar <= SessoesDaSala.LUGARES && ocupado(lugar, eu)) {
+                var livres = java.util.stream.IntStream.rangeClosed(1, SessoesDaSala.LUGARES)
+                        .filter(l -> !ocupado(l, eu)).limit(6).mapToObj(String::valueOf).toList();
+                throw new RegraDeNegocio(livres.isEmpty()
+                        ? "A sala está cheia agora. Tente de novo daqui a pouco."
+                        : "Alguém acabou de sentar no lugar %d. Livres: %s.".formatted(lugar, String.join(", ", livres)));
+            }
+            var sessao = sessoes.comecar(eu, minutos, objetivo, lugar, agora);
+            var antes = presentes.get(eu);
+            presentes.put(eu, new Presenca(eu, nomeCurto(ident.nome()), false,
+                    atividade == null ? Atividade.NAVEGANDO : atividade, rotulo(ident, moduloId),
+                    false, agora, antes == null ? agora : antes.entrou(), lugar, sessao));
+            tempoDaSemana = null;
+            return sessao;
+        }
+    }
+
+    /** Desistir da sessão: o que ele estudou conta, e ele continua no lugar, de pausa. */
+    @Transactional
+    public void desistir(Identidade ident, Instant agora) {
+        exigirAcesso(ident);
+        ident.exigirQueGrave("desistir da sessão");
+        var eu = ident.usuarioId();
+        sessoes.desistir(eu, agora);
+        presentes.computeIfPresent(eu, (k, p) -> new Presenca(p.usuarioId(), p.nome(), p.equipe(), p.atividade(),
+                p.detalhe(), p.ausente(), p.visto(), p.entrou(), p.lugar(), null));
+        tempoDaSemana = null;
+    }
+
+    /** Sair da sala: a sessão aberta acaba como desistência (o estudado conta) e o lugar vaga. */
+    @Transactional
+    public void sair(Identidade ident, Instant agora) {
+        if (!ident.emPrevia() && !ident.eOperador()) {
+            sessoes.desistir(ident.usuarioId(), agora);
+            tempoDaSemana = null;
+        }
         presentes.remove(ident.usuarioId());
+    }
+
+    /** O ranking de horas na sala: a semana (segunda a domingo, como a ofensiva) ou desde sempre. */
+    @Transactional
+    public SessoesDaSala.Ranking ranking(Identidade ident, SessoesDaSala.Periodo periodo, Instant agora) {
+        exigirAcesso(ident);
+        return sessoes.ranking(periodo == null ? SessoesDaSala.Periodo.SEMANA : periodo,
+                ident.eOperador() || ident.emPrevia() ? null : ident.usuarioId(), agora);
     }
 
     private Voce voce(Identidade ident, Instant agora) {
         if (ident.emPrevia()) {
-            return new Voce(false, false, null, false);
+            return new Voce(false, false, null, false, null, null);
         }
         var silencio = silencio(ident.usuarioId(), agora);
-        return new Voce(silencio == null, silencio != null, silencio == null ? null : silencio.ate(), ident.eOperador());
+        var p = presentes.get(ident.usuarioId());
+        var sessao = p == null ? null : p.sessao();
+        return new Voce(silencio == null, silencio != null, silencio == null ? null : silencio.ate(), ident.eOperador(),
+                p == null ? null : p.lugar(), sessao);
+    }
+
+    /** O tempo da semana de todos, guardado uns segundos: a sala é perguntada a cada 4 s. */
+    private Map<Integer, Long> tempoDaSemana(Instant agora) {
+        var t = tempoDaSemana;
+        var agoraNaSala = Set.copyOf(presentes.keySet());
+        if (t == null || Duration.between(t.em(), agora).compareTo(VALIDADE_DO_TEMPO) > 0 || agora.isBefore(t.em())
+                || !t.de().containsAll(agoraNaSala)) {
+            t = new TempoGuardado(sessoes.segundos(SessoesDaSala.Periodo.SEMANA, List.copyOf(agoraNaSala), agora),
+                    agoraNaSala, agora);
+            tempoDaSemana = t;
+        }
+        return t.segundos();
+    }
+
+    private Set<Integer> calados(Instant agora) {
+        return new HashSet<>(jdbc.queryForList("SELECT usuario_id FROM sala_silenciados WHERE ate IS NULL OR ate > ?",
+                Integer.class, Timestamp.from(agora)));
     }
 
     // --- o chat ------------------------------------------------------------------------------
@@ -299,7 +462,7 @@ public class SalaServico {
                         rs.getTimestamp(3) == null ? null : rs.getTimestamp(3).toInstant(), rs.getString(4),
                         rs.getString(5), rs.getTimestamp(6).toInstant()),
                 Timestamp.from(agora));
-        presentes.values().removeIf(p -> Duration.between(p.visto(), agora).compareTo(PRESENCA) > 0);
+        limparQuemSaiu(agora);
         return new PainelDaModeracao(denunciadas, silenciados, (int) presentes.values().stream().filter(p -> !p.equipe()).count());
     }
 
@@ -307,14 +470,15 @@ public class SalaServico {
     public void esquecerTudo() {
         presentes.clear();
         envios.clear();
-        bonecos.clear();
+        avatares.clear();
         rotulos.clear();
         historico = null;
+        tempoDaSemana = null;
     }
 
-    /** O boneco novo aparece na sala na próxima consulta, não depois da validade. */
-    public void esquecerBoneco(int usuarioId) {
-        bonecos.remove(usuarioId);
+    /** O avatar novo aparece na sala na próxima consulta, não depois da validade. */
+    public void esquecerAvatar(int usuarioId) {
+        avatares.remove(usuarioId);
     }
 
     // --- o miúdo -----------------------------------------------------------------------------
@@ -370,19 +534,19 @@ public class SalaServico {
         return autores.getFirst();
     }
 
-    private Map<Integer, ConquistasServico.NaSala> bonecos(List<Integer> usuarios, Instant agora) {
+    private Map<Integer, ConquistasServico.NaSala> avatares(List<Integer> usuarios, Instant agora) {
         var faltam = usuarios.stream().filter(u -> {
-            var b = bonecos.get(u);
-            return b == null || Duration.between(b.em(), agora).compareTo(VALIDADE_DO_BONECO) > 0;
+            var b = avatares.get(u);
+            return b == null || Duration.between(b.em(), agora).compareTo(VALIDADE_DO_AVATAR) > 0;
         }).toList();
         if (!faltam.isEmpty()) {
-            conquistas.naSala(faltam).forEach((u, b) -> bonecos.put(u, new BonecoGuardado(b, agora)));
+            conquistas.naSala(faltam).forEach((u, b) -> avatares.put(u, new AvatarGuardado(b, agora)));
         }
         var mapa = new HashMap<Integer, ConquistasServico.NaSala>();
         usuarios.forEach(u -> {
-            var b = bonecos.get(u);
+            var b = avatares.get(u);
             if (b != null) {
-                mapa.put(u, b.boneco());
+                mapa.put(u, b.avatar());
             }
         });
         return mapa;

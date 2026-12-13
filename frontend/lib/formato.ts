@@ -107,3 +107,9 @@ export function contarAulas(itens: { video_id: number | null }[]): string {
 export function destinoSeguro(volta: string | null, padrao: string): string {
   return volta && volta.startsWith("/") && !volta.startsWith("//") && !volta.startsWith("/\\") ? volta : padrao;
 }
+
+/** Tempo estudado, como na lista da sala: "0 min", "45 min", "2 h 33 min". */
+export function tempoEstudado(segundos: number): string {
+  const m = Math.floor(Math.max(0, segundos) / 60);
+  return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`;
+}

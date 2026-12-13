@@ -2,6 +2,7 @@ package br.com.plataforma.portal;
 
 import br.com.plataforma.comum.Identidade;
 import br.com.plataforma.sala.SalaServico;
+import br.com.plataforma.sala.SessoesDaSala;
 import java.time.Instant;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -40,8 +41,29 @@ public class SalaPortal {
 
     @PostMapping("/sala/sair")
     public Ok sair(@AuthenticationPrincipal Identidade ident) {
-        sala.sair(ident);
+        sala.sair(ident, Instant.now());
         return new Ok(true);
+    }
+
+    /** Entrar na sala, ou mais uma sessão: tempo, objetivo e lugar. */
+    public record SessaoIn(int minutos, String objetivo, int lugar, SalaServico.Atividade atividade, Integer modulo) {}
+
+    @PostMapping("/sala/sessao")
+    public SessoesDaSala.Sessao comecar(@AuthenticationPrincipal Identidade ident, @RequestBody SessaoIn dados) {
+        return sala.comecarSessao(ident, dados.minutos(), dados.objetivo(), dados.lugar(), dados.atividade(),
+                dados.modulo(), Instant.now());
+    }
+
+    @PostMapping("/sala/sessao/desistir")
+    public Ok desistir(@AuthenticationPrincipal Identidade ident) {
+        sala.desistir(ident, Instant.now());
+        return new Ok(true);
+    }
+
+    @GetMapping("/sala/ranking")
+    public SessoesDaSala.Ranking ranking(@AuthenticationPrincipal Identidade ident,
+            @RequestParam(defaultValue = "SEMANA") SessoesDaSala.Periodo periodo) {
+        return sala.ranking(ident, periodo, Instant.now());
     }
 
     public record TextoIn(String texto) {}

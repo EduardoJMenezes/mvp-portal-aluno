@@ -27,7 +27,7 @@ import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * Os emblemas e o boneco do aluno. As regras estão em {@link CatalogoDeEmblemas},
+ * Os emblemas e o avatar do aluno. As regras estão em {@link CatalogoDeEmblemas},
  * {@link CalculoDosEmblemas} e {@link GuardaRoupa}; aqui se lê o banco e se grava o que ele
  * ganhou.
  *
@@ -71,7 +71,7 @@ public class ConquistasServico {
 
     public record Avatar(Visual visual, List<String> vitrine) {}
 
-    /** A tela de conquistas: o que ele tem, o que vem, o guarda-roupa e o boneco. */
+    /** A tela de conquistas: o que ele tem, o que vem, o guarda-roupa e o avatar. */
     public record Conquistas(int cumpridas, int recorde, List<Emblema> emblemas, List<Meta> proximos,
             List<PecaDoAluno> guardaRoupa, Avatar avatar, String proximaPeca) {}
 
@@ -225,7 +225,7 @@ public class ConquistasServico {
         return metas;
     }
 
-    // --- guarda-roupa e boneco ---------------------------------------------------------------
+    // --- guarda-roupa e avatar ---------------------------------------------------------------
 
     static List<PecaDoAluno> guardaRoupa(int cumpridas, int recorde) {
         return GuardaRoupa.PECAS.stream().map(p -> new PecaDoAluno(p.id(), p.lugar(), p.nome(), p.semanas(),
@@ -253,9 +253,9 @@ public class ConquistasServico {
 
     @Transactional
     public Avatar salvarAvatar(Identidade ident, Visual visual, List<String> vitrine, Instant agora) {
-        ident.exigirQueGrave("vestir o boneco");
+        ident.exigirQueGrave("vestir o avatar");
         if (!ident.eAluno()) {
-            throw new RegraDeNegocio("O boneco da sala é do aluno.");
+            throw new RegraDeNegocio("O avatar da sala é do aluno.");
         }
         var aluno = ident.usuarioId();
         var ofensivaDele = ofensiva.calcular(Set.of(aluno), agora).get(aluno);
@@ -287,7 +287,7 @@ public class ConquistasServico {
 
     public record NaSala(Visual visual, List<NaVitrine> vitrine) {}
 
-    /** O boneco e a vitrine de cada um, para a sala, numa leitura para todos. */
+    /** O avatar e a vitrine de cada um, para a sala, numa leitura para todos. */
     @Transactional(readOnly = true)
     public Map<Integer, NaSala> naSala(Collection<Integer> usuarios) {
         var resultado = new HashMap<Integer, NaSala>();

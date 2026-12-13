@@ -14,7 +14,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 
-/** Emblemas e boneco de ponta a ponta: o aluno fecha o capítulo, ganha o emblema e o expõe na sala. */
+/** Emblemas e avatar de ponta a ponta: o aluno fecha o capítulo, ganha o emblema e o expõe na sala. */
 class ConquistasTest extends BaseDoPortal {
 
     @Autowired OfensivaServico ofensiva;
@@ -74,7 +74,7 @@ class ConquistasTest extends BaseDoPortal {
     }
 
     @Test
-    void oBonecoSoVesteOQueFoiGanhoEAVitrineSoOQueEleTem() throws Exception {
+    void oAvatarSoVesteOQueFoiGanhoEAVitrineSoOQueEleTem() throws Exception {
         var semJaleco = """
                 {"visual": {"pele": "p4", "cabelo": "black", "cor_cabelo": "preto", "cor_camiseta": "verde",
                             "roupa": "jaleco", "mesa": "livro"}, "vitrine": []}""";
@@ -98,7 +98,8 @@ class ConquistasTest extends BaseDoPortal {
                 .andExpect(jsonPath("$.avatar.visual.cabelo").value("black"))
                 .andExpect(jsonPath("$.avatar.vitrine[0]").value("CAP-" + modulo));
 
-        // Na sala, o boneco e a vitrine aparecem para os colegas.
+        // Na sala, o avatar e a vitrine aparecem para os colegas.
+        post("/api/sala/sessao", "{\"minutos\": 25, \"objetivo\": \"Revisar o K01\", \"lugar\": 1}", ALUNO);
         get("/api/sala?presente=true&atividade=AULA&modulo=" + modulo, ALUNO)
                 .andExpect(jsonPath("$.presentes[0].visual.cabelo").value("black"))
                 .andExpect(jsonPath("$.presentes[0].vitrine[0].nivel").value("PRATA"))

@@ -7,7 +7,7 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * As peças do boneco do aluno na sala de estudo, e como cada uma se ganha. Decidido com o Eduardo
+ * As peças do avatar do aluno na sala de estudo, e como cada uma se ganha. Decidido com o Eduardo
  * em 03/12/2026.
  *
  * <ul>
@@ -83,7 +83,7 @@ public final class GuardaRoupa {
     public static final Set<String> CORES_DA_CAMISETA = Set.of("lilas", "azul", "verde", "amarelo", "vermelho", "cinza", "preto", "rosa");
 
     /**
-     * O boneco. Peça no formato {@code "jaleco"} ou {@code "jaleco:chama"}; {@code rosto} e
+     * O avatar. Peça no formato {@code "jaleco"} ou {@code "jaleco:chama"}; {@code rosto} e
      * {@code cabeca} podem ficar vazios.
      */
     public record Visual(String pele, String cabelo, String corCabelo, String corCamiseta, String roupa,
@@ -109,14 +109,14 @@ public final class GuardaRoupa {
         return PECAS.stream().filter(p -> p.id().equals(id)).findFirst();
     }
 
-    /** Confere que o boneco só usa o que existe e o que o aluno já ganhou. */
+    /** Confere que o avatar só usa o que existe e o que o aluno já ganhou. */
     public static void validar(Visual v, int cumpridas, int recorde) {
         exigirUm("pele", v.pele(), PELES);
         exigirUm("cabelo", v.cabelo(), CABELOS);
         exigirUm("cor do cabelo", v.corCabelo(), CORES_DO_CABELO);
         exigirUm("cor da camiseta", v.corCamiseta(), CORES_DA_CAMISETA);
         if (v.roupa() == null || v.mesa() == null) {
-            throw new RegraDeNegocio("O boneco precisa de roupa e de um objeto na mesa.");
+            throw new RegraDeNegocio("O avatar precisa de roupa e de um objeto na mesa.");
         }
         v.pecas().forEach((lugar, valor) -> {
             var partes = valor.split(":", 2);

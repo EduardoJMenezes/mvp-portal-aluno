@@ -22,7 +22,7 @@ import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
-/** Os emblemas, o guarda-roupa e o boneco do aluno; e, para o professor, a arte dos emblemas. */
+/** Os emblemas, o guarda-roupa e o avatar do aluno; e, para o professor, a arte dos emblemas. */
 @RestController
 @RequestMapping("/api")
 public class ConquistasPortal {
@@ -54,7 +54,7 @@ public class ConquistasPortal {
     @PutMapping("/aluno/avatar")
     public ConquistasServico.Avatar vestir(@AuthenticationPrincipal Identidade ident, @RequestBody AvatarIn dados) {
         var salvo = conquistas.salvarAvatar(ident, dados.visual(), dados.vitrine(), Instant.now());
-        sala.esquecerBoneco(ident.usuarioId());
+        sala.esquecerAvatar(ident.usuarioId());
         return salvo;
     }
 

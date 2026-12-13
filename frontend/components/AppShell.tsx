@@ -9,6 +9,7 @@ import { api, useDados, type BotaoDoAluno, type Funcionalidade } from "@/lib/api
 import { ehOperador, useSessao, useUsuario } from "@/lib/sessao";
 import { Botao } from "./ui";
 import { Doca } from "./sala/Doca";
+import { EntradaDaSala } from "./sala/Entrada";
 import { SalaProvider } from "./sala/useSala";
 import logo from "@/marca/logo.png";
 import marca from "@/marca/q.png";
@@ -306,7 +307,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               {!operador && !usuario.trocar_senha && (
                 <>
                   <Link href="/conquistas/" onClick={fecharMenu} className="block rounded-lg px-3 py-2 text-[15px] text-tinta hover:bg-canvas">
-                    Emblemas e boneco
+                    Emblemas e avatar
                   </Link>
                   <Link href="/sala/" onClick={fecharMenu} className="block rounded-lg px-3 py-2 text-[15px] text-tinta hover:bg-canvas">
                     Sala de estudo
@@ -332,6 +333,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       </header>
       <div id="conteudo" className="arcos">{children}</div>
       <Doca />
+      <EntradaDaSala />
     </SalaProvider>
   );
 }

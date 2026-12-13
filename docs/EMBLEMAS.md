@@ -1,4 +1,4 @@
-# Emblemas, boneco e sala de estudo
+# Emblemas, avatar e sala de estudo
 
 Gamificação, etapa 5 (decidida com o Eduardo em 03/12/2026). A etapa 4 é a
 ofensiva semanal (`gamificacao/CalculoDaOfensiva.java`).
@@ -27,7 +27,7 @@ nome do módulo.
 
 ## O guarda-roupa
 
-Cada semana cumprida da ofensiva libera uma peça do boneco. Conta o total de
+Cada semana cumprida da ofensiva libera uma peça do avatar. Conta o total de
 semanas cumpridas, não a sequência: perder uma semana não tira nada.
 
 | Semana | Peça | | Semana | Peça |
@@ -53,10 +53,45 @@ dela:
 As regras estão em `GuardaRoupa.java` e o desenho em `frontend/lib/avatar.ts`.
 Peça nova entra nos dois, com o mesmo id.
 
+### O desenho do avatar
+
+Pixel art de 32 x 48, de frente, cabeça grande (estilo chibi), desenhado por
+código em `frontend/lib/avatar.ts` — não há arquivo de imagem. As camadas vão
+nesta ordem: cabelo de trás, corpo, roupa, rosto, cabelo da frente, óculos,
+cabeça, a mesa da sala (só sentado) e o objeto. O contorno escuro sai sozinho:
+todo pixel vazio encostado num desenhado fica `#2b2140`, então peça nova não
+desenha contorno. Brilho de edição, bolha do béquer e vapor da caneca entram
+depois do contorno.
+
+Cada peça é uma função que pinta com retângulos (`ret`, `redondo`) e uma
+paleta por edição: Veterano e Chama só trocam as cores. Duas poses: `sentado`
+(na sala, atrás da mesa, com o objeto em cima) e `em-pe` (no guarda-roupa,
+objeto no chão ao lado). A lista de membros usa só a cabeça (`soCabeca`).
+Não há pose de costas nem de lado: na sala ninguém anda e todo lugar olha
+para a frente.
+
 ## A sala de estudo
 
-* Uma sala para o curso todo. Cada aluno ocupa uma mesa com o boneco e até 3
-  emblemas expostos.
+* Uma sala para o curso todo, com 24 lugares numerados. Cada aluno ocupa um
+  lugar com o avatar e até 3 emblemas expostos.
+* **Entrar é começar uma sessão** (13/12/2026), como no Thetawave: o aluno
+  escolhe quanto tempo (25, 50, 90 ou de 10 a 180 min), escreve o objetivo
+  (até 60 caracteres, passa pelo mesmo filtro do chat) e escolhe um lugar livre
+  no mapa. O objetivo aparece num balão em cima do avatar e na aba "Na sala",
+  junto do tempo estudado na semana. Quem a equipe silenciou continua
+  estudando, mas o objetivo dele não aparece para os colegas.
+* Durante a sessão: cronômetro regressivo com o objetivo embaixo, "Recolher" e
+  "Segure para desistir" (1,5 s, com o dedo, o mouse ou o teclado). No fim,
+  "Mais uma sessão" ou "Pausa de 5 min". Desistir deixa o aluno no lugar, de
+  pausa; "Sair da sala" encerra a sessão e vaga o lugar.
+* **O relógio é do servidor** (`SessoesDaSala.java`, tabela `sala_sessoes`).
+  Trocar de aba ou de app não para nada. Conta do começo até o último sinal
+  do aluno, limitado ao fim previsto: quem some e volta tem o buraco contado;
+  quem some de vez conta até o último sinal (a sessão cai 12 h depois do fim).
+  Com a sessão correndo, quem para de dar sinal continua sentado, "em outra
+  aba", até o fim dela.
+* **Ranking** de horas em sessão: "Esta semana" (segunda a domingo, a semana
+  da ofensiva) e "Geral". Top 10, e quem está fora vê só a própria linha.
 * O status sai sozinho da tela em que o aluno está: na aula do K02, no
   capítulo, lendo material, fazendo simulado.
 * A sala mora no `AppShell`, num painel no canto da tela. O aluno abre a aula e

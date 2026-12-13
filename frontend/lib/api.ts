@@ -959,7 +959,7 @@ export type Ofensiva = {
   no_top: boolean;
 };
 
-// --- emblemas, boneco e sala de estudo ------------------------------------------------------------
+// --- emblemas, avatar e sala de estudo ------------------------------------------------------------
 
 export type TipoDeEmblema = "CAPITULO" | "CAMADA" | "OFENSIVA";
 export type NivelDoEmblema = "BRONZE" | "PRATA" | "OURO" | "UNICO";
@@ -1013,7 +1013,30 @@ export type NaMesa = {
   voce: boolean;
   visual: Visual | null;
   vitrine: EmblemaNaVitrine[];
+  /** De 1 a `Sala.lugares`. */
+  lugar: number;
+  /** O da sessão aberta; nulo na pausa entre uma sessão e outra. */
+  objetivo: string | null;
+  fim_previsto: string | null;
+  segundos_na_semana: number;
 };
+
+/** A sessão de estudo, como um Pomodoro: o relógio é do servidor e corre com a aba escondida. */
+export type SessaoDaSala = {
+  id: number;
+  objetivo: string;
+  lugar: number;
+  minutos: number;
+  comecou_em: string;
+  fim_previsto: string;
+};
+
+export type PeriodoDoRanking = "SEMANA" | "GERAL";
+
+export type NoRankingDaSala = { posicao: number; usuario_id: number; nome: string; segundos: number; voce: boolean };
+
+/** O top 10 e, para quem está fora dele, só a própria linha. */
+export type RankingDaSala = { periodo: PeriodoDoRanking; desde: string | null; top: NoRankingDaSala[]; voce: NoRankingDaSala | null };
 
 export type MensagemDaSala = {
   id: number;
@@ -1031,8 +1054,18 @@ export type MensagemDaSala = {
 export type Sala = {
   presentes: NaMesa[];
   mensagens: MensagemDaSala[];
-  voce: { pode_escrever: boolean; silenciado: boolean; silenciado_ate: string | null; equipe: boolean };
+  voce: {
+    pode_escrever: boolean;
+    silenciado: boolean;
+    silenciado_ate: string | null;
+    equipe: boolean;
+    /** Nulo: ele não está sentado (entra escolhendo tempo, objetivo e lugar). */
+    lugar: number | null;
+    /** A aberta; nula na pausa. */
+    sessao: SessaoDaSala | null;
+  };
   reacoes: string[];
+  lugares: number;
 };
 
 export type ModeracaoDaSala = {
@@ -1102,6 +1135,10 @@ export const api = {
     return pedir<Sala>(`/sala?${p}`);
   },
   sairDaSala: () => pedir<{ ok: boolean }>("/sala/sair", { method: "POST" }),
+  comecarSessao: (s: { minutos: number; objetivo: string; lugar: number; atividade?: AtividadeNaSala; modulo?: number | null }) =>
+    pedir<SessaoDaSala>("/sala/sessao", { method: "POST", json: s }),
+  desistirDaSessao: () => pedir<{ ok: boolean }>("/sala/sessao/desistir", { method: "POST" }),
+  rankingDaSala: (periodo: PeriodoDoRanking) => pedir<RankingDaSala>(`/sala/ranking?periodo=${periodo}`),
   escreverNaSala: (texto: string) => pedir<MensagemDaSala>("/sala/mensagens", { method: "POST", json: { texto } }),
   reagir: (mensagem: number, reacao: string) => pedir<{ ok: boolean }>(`/sala/mensagens/${mensagem}/reacoes`, { method: "POST", json: { reacao } }),
   denunciar: (mensagem: number) => pedir<{ ok: boolean }>(`/sala/mensagens/${mensagem}/denuncia`, { method: "POST" }),
