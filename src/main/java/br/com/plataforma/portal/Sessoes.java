@@ -1,5 +1,6 @@
 package br.com.plataforma.portal;
 
+import br.com.plataforma.comum.Papel;
 import br.com.plataforma.contas.Usuario;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -60,15 +61,32 @@ public class Sessoes {
         }
     }
 
-    public Duration validade() {
-        return validade;
+    /**
+     * O aluno fica logado 30 dias em cada aparelho (decidido com o Eduardo em 14/12/2026): ele
+     * escaneia o QR Code da apostila no celular ou no tablet, e pedir a senha toda vez que abre um
+     * material afasta mais do que protege. A sessão se renova com o uso ({@link #renovar}), então
+     * quem estuda não é derrubado. O professor e o gerenciador, que mexem no curso de todo mundo,
+     * continuam com {@code JWT_EXPIRA_HORAS} (12 h). O "Sair" e a troca de senha derrubam a sessão
+     * na hora, como antes.
+     */
+    static final Duration VALIDADE_DO_ALUNO = Duration.ofDays(30);
+    /** De quanto em quanto tempo a sessão do aluno em uso ganha os 30 dias de novo. */
+    static final Duration RENOVA_A_CADA = Duration.ofDays(1);
+
+    public Duration validadeDe(Usuario usuario) {
+        return usuario.getPapel() == Papel.ALUNO ? VALIDADE_DO_ALUNO : validade;
+    }
+
+    /** A sessão do aluno emitida há mais de um dia ganha os 30 dias de novo; as outras, não. */
+    public boolean renovar(Dados dados, Usuario usuario, Instant agora) {
+        return usuario.getPapel() == Papel.ALUNO && dados.emitidaEm().plus(RENOVA_A_CADA).isBefore(agora);
     }
 
     public String criar(Usuario usuario, Instant agora) {
         var corpo = json.writeValueAsString(Map.of(
                 "sub", String.valueOf(usuario.getId()),
                 "papel", usuario.getPapel().name(),
-                "exp", agora.plus(validade).getEpochSecond(),
+                "exp", agora.plus(validadeDe(usuario)).getEpochSecond(),
                 "iat", agora.getEpochSecond()));
         var base = codificar(CABECALHO) + "." + codificar(corpo);
         return base + "." + CODIFICA.encodeToString(assinar(base));

@@ -230,4 +230,35 @@ class SessaoTest extends BaseDoPortal {
         get("/api/nada", ADMIN).andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.detail").value("Não encontrado."));
     }
+
+    @Test
+    void oAlunoFicaTrintaDiasEOProfessorDozeHoras() throws Exception {
+        var doAluno = login("bruno@teste.invalid", SENHA).andReturn().getResponse().getHeader("Set-Cookie");
+        var doProfessor = login(contas.buscar(ADMIN).orElseThrow().getEmail(), SENHA).andReturn().getResponse().getHeader("Set-Cookie");
+
+        assertThat(doAluno).contains("Max-Age=" + 30 * 24 * 3600);
+        assertThat(doProfessor).contains("Max-Age=" + 12 * 3600);
+    }
+
+    @Test
+    void aSessaoDoAlunoEmUsoSeRenovaUmaVezPorDia() throws Exception {
+        var aluno = contas.buscar(ALUNO).orElseThrow();
+        // Emitida há dois dias: ainda vale (30 dias) e ganha os 30 dias de novo.
+        var antiga = new Cookie("sessao", sessoes.criar(aluno, Instant.now().minusSeconds(2 * 24 * 3600)));
+        var renovada = mvc.perform(get("/api/eu").cookie(antiga)).andExpect(status().isOk())
+                .andReturn().getResponse().getHeader("Set-Cookie");
+        assertThat(renovada).startsWith("sessao=").contains("Max-Age=" + 30 * 24 * 3600);
+        mvc.perform(get("/api/eu").cookie(new Cookie("sessao", renovada.substring(7, renovada.indexOf(';')))))
+                .andExpect(status().isOk());
+
+        // Emitida agora há pouco: nada a renovar.
+        var recente = new Cookie("sessao", sessoes.criar(aluno, Instant.now().minusSeconds(60)));
+        mvc.perform(get("/api/eu").cookie(recente)).andExpect(header().doesNotExist("Set-Cookie"));
+
+        // O professor não renova: a dele vence nas 12 h do login.
+        var doProfessor = new Cookie("sessao", sessoes.criar(contas.buscar(ADMIN).orElseThrow(), Instant.now().minusSeconds(2 * 3600)));
+        mvc.perform(get("/api/eu").cookie(doProfessor)).andExpect(status().isOk()).andExpect(header().doesNotExist("Set-Cookie"));
+        var vencida = new Cookie("sessao", sessoes.criar(contas.buscar(ADMIN).orElseThrow(), Instant.now().minusSeconds(13 * 3600)));
+        mvc.perform(get("/api/eu").cookie(vencida)).andExpect(status().isUnauthorized());
+    }
 }

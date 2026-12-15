@@ -36,9 +36,11 @@ function Entrar() {
     router.replace(u.trocar_senha ? "/conta/?trocar=1" : destinoSeguro(volta, inicioDe(u)));
   };
 
+  // Quem já entrou (ou acabou de entrar) vai para onde ia: o `volta` é o caminho de quem chegou por
+  // um link, como o QR Code da apostila. Mandar para o início aqui atropelava o `seguir`.
   useEffect(() => {
-    if (usuario) router.replace(inicioDe(usuario));
-  }, [usuario, router]);
+    if (usuario && !usuario.trocar_senha) router.replace(destinoSeguro(volta, inicioDe(usuario)));
+  }, [usuario, volta, router]);
 
   async function enviar(e: FormEvent) {
     e.preventDefault();

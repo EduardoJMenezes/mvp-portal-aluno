@@ -1225,6 +1225,9 @@ export const api = {
     pedir<{ item_id: number; turmas: string[] }>(`/admin/itens/${item}/turmas`, { method: "PUT", json: { turmas } }),
   copiarModulos: (turma: number, de: number) =>
     pedir<{ de: string; para: string; modulos: number; itens: number }>(`/admin/turmas/${turma}/modulos/copiar`, { method: "POST", json: { de: String(de) } }),
+  /** O código fixo do QR da apostila: do capítulo, ou de uma seção dele. Gerar de novo devolve o mesmo. */
+  gerarAtalho: (modulo: number, secao?: number) =>
+    pedir<{ codigo: string; endereco_publico: string | null }>("/admin/atalhos", { method: "POST", json: { modulo, secao: secao ?? null } }),
   menuDaTurma: (turma: number) => pedir<MenuDaTurma>(`/admin/turmas/${turma}/menu`),
   definirMenu: (turma: number, botoes: BotaoDoMenu[]) =>
     pedir<MenuDaTurma>(`/admin/turmas/${turma}/menu`, { method: "PUT", json: { botoes } }),

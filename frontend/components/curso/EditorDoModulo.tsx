@@ -3,7 +3,7 @@
 // O módulo aberto na tela de montar o curso: a ficha dele (capa, nome, categoria, turmas) e, embaixo,
 // os sub-módulos com as linhas.
 
-import { ArrowDown, ArrowUp, ImageIcon, Pencil, Plus, Tags, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, ImageIcon, Pencil, Plus, QrCode, Tags, Trash2 } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { Modal } from "@/components/Camadas";
 import { CapaDoModulo } from "@/components/CapaDoModulo";
@@ -11,6 +11,7 @@ import { EditarCategoria } from "@/components/Categoria";
 import { EscolherCapa, capaDe, capaPronta, type Capa } from "@/components/EscolherCapa";
 import { EscolherTurmas } from "@/components/EscolherTurmas";
 import { Menu } from "@/components/Menu";
+import { QrDaApostila } from "@/components/QrDaApostila";
 import { Aviso, Botao, Cartao, Formulario } from "@/components/ui";
 import { api, type Assunto, type Aula, type Modulo } from "@/lib/api";
 import { plural } from "@/lib/formato";
@@ -54,6 +55,7 @@ export function EditorDoModulo({
   const [renomeando, setRenomeando] = useState(false);
   const [nome, setNome] = useState(modulo.nome);
   const [trocandoCapa, setTrocandoCapa] = useState(false);
+  const [qr, setQr] = useState(false);
   const [classificando, setClassificando] = useState(false);
   const [novoSub, setNovoSub] = useState(false);
   const [nomeSub, setNomeSub] = useState("");
@@ -157,6 +159,7 @@ export function EditorDoModulo({
           itens={[
             { rotulo: "Renomear", icone: Pencil, aoEscolher: () => { setNome(modulo.nome); setRenomeando(true); } },
             { rotulo: "Trocar a capa", icone: ImageIcon, aoEscolher: () => setTrocandoCapa(true) },
+            { rotulo: "QR Code para a apostila", icone: QrCode, aoEscolher: () => setQr(true) },
             { rotulo: "Classificar por assunto", icone: Tags, aoEscolher: () => setClassificando(true) },
             { rotulo: "Mover para cima", icone: ArrowUp, desabilitado: !vizinhos.acima, aoEscolher: () => aoMover(-1) },
             { rotulo: "Mover para baixo", icone: ArrowDown, desabilitado: !vizinhos.abaixo, aoEscolher: () => aoMover(1) },
@@ -166,6 +169,7 @@ export function EditorDoModulo({
         />
       </header>
 
+      {qr && <QrDaApostila modulo={modulo.id} nome={modulo.nome} aoFechar={() => setQr(false)} />}
       {trocandoCapa && <TrocarCapa modulo={modulo} executar={executar} aoFechar={() => setTrocandoCapa(false)} />}
       {classificando && <Classificar modulo={modulo} assuntos={assuntos} executar={executar} aoFechar={() => setClassificando(false)} />}
 

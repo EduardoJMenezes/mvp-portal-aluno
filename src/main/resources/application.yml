@@ -66,6 +66,9 @@ portal:
   modo-demo: ${MODO_DEMO:false}
   cors-origins: ${CORS_ORIGINS:http://localhost:3000,http://127.0.0.1:3000}
   mcp-base-url: ${MCP_BASE_URL:}
+  # O endereço impresso nos QR Codes da apostila (ex.: https://app.dominio.com.br). Vazio, vale o
+  # endereço em que o professor está ao gerar o QR.
+  endereco-publico: ${PORTAL_ENDERECO_PUBLICO:}
   frontend-dir: ${FRONTEND_DIR:../frontend/out}
 
 asaas:

@@ -66,12 +66,17 @@ public class AutenticacaoPortal {
     public record DemoIn(@NotBlank @Size(max = 180) String email) {}
 
     void abrirSessao(HttpServletResponse resposta, Usuario usuario) {
-        resposta.addHeader(HttpHeaders.SET_COOKIE, cookie(sessoes.criar(usuario, Instant.now()),
-                sessoes.validade().toSeconds()).toString());
+        resposta.addHeader(HttpHeaders.SET_COOKIE, cookieDaSessao(sessoes.criar(usuario, Instant.now()),
+                sessoes.validadeDe(usuario).toSeconds(), config).toString());
         PreviaPortal.apagar(resposta, config);
     }
 
     private ResponseCookie cookie(String valor, long maxAge) {
+        return cookieDaSessao(valor, maxAge, config);
+    }
+
+    /** O cookie da sessão, igual no login e na renovação ({@link FiltroDaSessao}). */
+    static ResponseCookie cookieDaSessao(String valor, long maxAge, ConfigDoPortal config) {
         return ResponseCookie.from(FiltroDaSessao.COOKIE, valor)
                 .httpOnly(true).secure(config.cookieSeguro()).sameSite("Strict").path("/api").maxAge(maxAge)
                 .build();

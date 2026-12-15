@@ -125,6 +125,11 @@ public class FiltroDaSessao extends OncePerRequestFilter {
                 return;
             }
             ident = identidade(usuario, Canal.PORTAL);
+            // O aluno que usa a plataforma não cai: a sessão ganha os 30 dias de novo (Sessoes).
+            if (peloCookie && sessoes.renovar(dados.get(), usuario, agora)) {
+                resposta.addHeader(org.springframework.http.HttpHeaders.SET_COOKIE, AutenticacaoPortal.cookieDaSessao(
+                        sessoes.criar(usuario, agora), sessoes.validadeDe(usuario).toSeconds(), config).toString());
+            }
         }
 
         if (caminho(pedido).startsWith("/api/admin/") && !ident.eOperador()) {

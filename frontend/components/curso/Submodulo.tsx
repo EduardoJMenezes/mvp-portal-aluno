@@ -3,18 +3,20 @@
 // Um sub-módulo na tela de montar o curso: a fila das linhas (vídeo, PDF ou questão), o botão
 // único de "Adicionar" e o que cada linha deixa fazer.
 
-import { ArrowDown, ArrowUp, CircleCheck, CornerDownRight, Eye, Flame, Paperclip, Pencil, Play, Plus, SquarePen, Tags, Trash2, Users } from "lucide-react";
+import { ArrowDown, ArrowUp, CircleCheck, CornerDownRight, Eye, Flame, Paperclip, Pencil, Play, Plus, QrCode, SquarePen, Tags, Trash2, Users } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { OffCanvas } from "@/components/Camadas";
 import { EscolherTurmas } from "@/components/EscolherTurmas";
 import { Menu, type ItemDoMenu } from "@/components/Menu";
 import { QuestaoParaVer } from "@/components/PreviaDaQuestao";
+import { QrDaApostila } from "@/components/QrDaApostila";
 import { VerPdf } from "@/components/PreviaDoPdf";
 import { PassarVideos, TelaDoVideo } from "@/components/PreviaDoVideo";
 import { Botao, BotaoLink, Etiqueta, Formulario, LinkDeTitulo, botao } from "@/components/ui";
 import { api, type Assunto, type Aula, type ItemCurso, type Modulo, type Montagem, type SubModulo } from "@/lib/api";
 import { duracao, plural } from "@/lib/formato";
+import { partesDoNome } from "@/lib/icones";
 import { Alca, Azulejo, BIBLIOTECA, Marca, TIPOS, composicao, tipoDaLinha, useArrastar, type Arrastar, type Confirmar, type Executar, type Tipo } from "./comum";
 import { AdicionarVideos } from "./AdicionarVideos";
 import { AdicionarQuestao } from "./AdicionarQuestao";
@@ -58,6 +60,7 @@ export function SecaoDoSubmodulo({
 }) {
   const [adicionando, setAdicionando] = useState<Adicionando>(null);
   const [renomeando, setRenomeando] = useState(false);
+  const [qr, setQr] = useState(false);
   const [nome, setNome] = useState(sub.nome);
   const publicados = sub.itens.filter((i) => i.status === "PUBLICADO").length;
   const emRascunho = sub.itens.length - publicados;
@@ -117,6 +120,9 @@ export function SecaoDoSubmodulo({
 
   return (
     <section aria-label={sub.nome} className="border-t border-borda">
+      {qr && (
+        <QrDaApostila modulo={modulo.id} secao={sub.id} nome={`${partesDoNome(modulo.nome).codigo || modulo.nome} - ${sub.nome}`} aoFechar={() => setQr(false)} />
+      )}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 bg-canvas/60 px-4 py-2.5 sm:px-5">
         {renomeando ? (
           <Formulario onSubmit={renomear} className="flex flex-1 flex-wrap items-center gap-2">
@@ -147,6 +153,7 @@ export function SecaoDoSubmodulo({
                 rotulo={`Mais ações de ${sub.nome}`}
                 itens={[
                   { rotulo: "Renomear", icone: Pencil, aoEscolher: () => { setNome(sub.nome); setRenomeando(true); } },
+                  { rotulo: "QR Code para a apostila", icone: QrCode, aoEscolher: () => setQr(true) },
                   { rotulo: "Classificar por assunto", icone: Tags, aoEscolher: () => setAdicionando("classificar") },
                   { rotulo: "Mover para cima", icone: ArrowUp, desabilitado: !vizinhos.acima, aoEscolher: () => aoMover(-1) },
                   { rotulo: "Mover para baixo", icone: ArrowDown, desabilitado: !vizinhos.abaixo, aoEscolher: () => aoMover(1) },

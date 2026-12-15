@@ -34,7 +34,7 @@ em Python e não valem mais; estão no [histórico](#histórico), no fim.
 | Conexões | HikariCP, até 30, 5 ociosas |
 | Banco | Postgres no mesmo projeto, rede privada, volume de 279 MB (limite de 5 GB no Hobby) |
 | Vídeo | **não passa por aqui**: o player é iframe do Vimeo |
-| Sessão | 12 h — o aluno faz login uma vez por dia |
+| Sessão | aluno: 30 dias, renovados com o uso (desde 14/12/2026); professor: 12 h |
 
 Assistir aula não custa nada ao nosso servidor: os bytes vêm do Vimeo. O que
 custa é a aba aberta.
