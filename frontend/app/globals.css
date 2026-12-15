@@ -49,6 +49,38 @@
   --radius-campo: 10px; /* campo e botão */
   --shadow-suave: 0 1px 2px rgb(10 37 80 / 0.04), 0 8px 24px rgb(10 37 80 / 0.07);
   --shadow-botao: 0 1px 2px rgb(18 64 160 / 0.28);
+
+  /* Movimento: duas famílias, como no IBM Carbon. A produtiva (rápida, sem graça) para o que
+     acontece toda hora; a expressiva (mola, com sobra) só para conquista. Ver lib/feedback.ts. */
+  --ease-produtivo: cubic-bezier(0.2, 0, 0.38, 0.9);
+  --ease-saida: cubic-bezier(0.4, 0.14, 1, 1);
+  --ease-mola: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ease-expressivo: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+:root {
+  --dur-micro: 120ms; /* hover, marcar alternativa */
+  --dur-curta: 220ms; /* painel, troca de estado */
+  --dur-media: 420ms; /* entrada de cartão, transição de tela */
+  --dur-longa: 900ms; /* anel e contagem, só em resultado */
+}
+
+/* O anel de acerto anima o próprio número: a variável registrada deixa o conic-gradient transitar. */
+@property --pct {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0;
+}
+
+/* Transição entre telas: a tela nova entra com um esmaecer curto e um leve deslize (Pagina). */
+.tela-entra {
+  animation: tela-entra 240ms var(--ease-expressivo) backwards;
+}
+@keyframes tela-entra {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
 }
 
 @layer base {
@@ -93,6 +125,13 @@
       transition-duration: 0.01ms !important;
       animation-duration: 0.01ms !important;
     }
+  }
+  /* A chave "Animações" da conta: desliga como o "reduzir movimento" do sistema. */
+  html[data-animacoes="desligadas"] *,
+  html[data-animacoes="desligadas"] *::before,
+  html[data-animacoes="desligadas"] *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
   }
 }
 
@@ -367,6 +406,109 @@
       transform: scale(2.1);
       opacity: 0;
     }
+  }
+
+  /* --- a questão respondida (Exercicio.tsx) ------------------------------------------- */
+  /* Acerto: a alternativa certa dá um pulinho e acende; o ✓ se desenha. */
+  .alternativa-certa {
+    animation: alternativa-pula 460ms var(--ease-mola) both;
+  }
+  @keyframes alternativa-pula {
+    0% {
+      transform: scale(1);
+      box-shadow: 0 0 0 0 rgb(46 174 58 / 0.45);
+    }
+    35% {
+      transform: scale(1.025);
+    }
+    100% {
+      transform: scale(1);
+      box-shadow: 0 0 0 10px rgb(46 174 58 / 0);
+    }
+  }
+  /* Erro: um balanço curto e só. Nada de tela vermelha: errar aqui é o que faz fixar. */
+  .alternativa-errada {
+    animation: alternativa-balanca 380ms var(--ease-produtivo) both;
+  }
+  @keyframes alternativa-balanca {
+    20% {
+      transform: translateX(-5px);
+    }
+    45% {
+      transform: translateX(4px);
+    }
+    70% {
+      transform: translateX(-2px);
+    }
+  }
+  .check-desenha path {
+    stroke-dasharray: 24;
+    stroke-dashoffset: 24;
+    animation: check-traca 360ms var(--ease-expressivo) 140ms forwards;
+  }
+  @keyframes check-traca {
+    to {
+      stroke-dashoffset: 0;
+    }
+  }
+  /* O painel do resultado sobe de baixo, como uma folha. */
+  .painel-sobe {
+    animation: painel-sobe var(--dur-media) var(--ease-expressivo) both;
+  }
+  @keyframes painel-sobe {
+    from {
+      opacity: 0;
+      transform: translateY(14px);
+    }
+  }
+  /* O selo de sequência ("3 seguidas!"): entra com mola e as faíscas saem dele. */
+  .selo-sequencia {
+    animation: selo-sequencia 620ms var(--ease-mola) both;
+  }
+  @keyframes selo-sequencia {
+    from {
+      opacity: 0;
+      transform: scale(0.4) rotate(-8deg);
+    }
+  }
+  .faisca {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 6px;
+    height: 6px;
+    border-radius: 9999px;
+    opacity: 0;
+    animation: faisca-voa 700ms var(--ease-expressivo) 120ms both;
+  }
+  @keyframes faisca-voa {
+    0% {
+      opacity: 1;
+      transform: translate(-50%, -50%) scale(1);
+    }
+    100% {
+      opacity: 0;
+      transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(0.4);
+    }
+  }
+
+  /* --- números que chegam (Anel, contagens) -------------------------------------------- */
+  .anel-enche {
+    transition: --pct var(--dur-longa) var(--ease-expressivo);
+  }
+  .barra-cresce {
+    transform-origin: left center;
+    animation: barra-cresce var(--dur-longa) var(--ease-expressivo) 150ms both;
+  }
+  @keyframes barra-cresce {
+    from {
+      transform: scaleX(0);
+    }
+  }
+
+  /* --- aula concluída ----------------------------------------------------------------- */
+  .entra-de-baixo {
+    animation: painel-sobe var(--dur-media) var(--ease-expressivo) both;
   }
 
   /* Texto da questão: Markdown, fórmula (KaTeX, \ce{}) e figura. Em serifa,

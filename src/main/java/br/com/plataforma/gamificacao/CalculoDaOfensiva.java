@@ -26,6 +26,10 @@ import java.util.function.Function;
  *       até o fim do período (vídeo e PDF concluídos, questão respondida).
  *   <li>Semana sem período não conta nem quebra; período ainda aberto também não quebra.
  *   <li>Não há congelamento: sendo semanal, já é fácil manter.
+ *   <li>Há o reparo (decidido em 13/12/2026, no lugar de uma segunda ofensiva para a sala): a semana
+ *       não cumprida até domingo fica {@link Situacao#REPARAVEL} até o fim da quarta seguinte. Nesse
+ *       meio tempo a sequência não quebra, e quem termina o que faltava recupera a semana
+ *       ({@code reparada}). Passou a quarta, ela é perdida. Vale para toda semana, sem custo.
  *   <li>A ofensiva começa na semana da matrícula; o que veio antes não entra.
  * </ul>
  */
@@ -67,12 +71,19 @@ public final class CalculoDaOfensiva {
         }
     }
 
-    public enum Situacao { CUMPRIDA, EM_ANDAMENTO, PERDIDA, SEM_META }
+    public enum Situacao { CUMPRIDA, EM_ANDAMENTO, REPARAVEL, PERDIDA, SEM_META }
 
-    /** Um período visto pelo aluno: quanto ele fez de cada coisa. */
+    /** Quanto o reparo dura depois do prazo: segunda, terça e quarta (até a meia-noite de quinta). */
+    static final java.time.Duration REPARO = java.time.Duration.ofDays(3);
+
+    /**
+     * Um período visto pelo aluno: quanto ele fez de cada coisa. {@code prazoDoReparo}: até quando
+     * a semana não cumprida ainda se recupera; {@code reparada}: foi cumprida dentro do reparo.
+     */
     public record Andamento(
             int moduloId, String modulo, LocalDate primeiraSemana, LocalDate ultimaSemana, Instant prazo,
-            int aulas, int aulasFeitas, int questoes, int questoesFeitas, Situacao situacao) {}
+            int aulas, int aulasFeitas, int questoes, int questoesFeitas, Situacao situacao,
+            Instant prazoDoReparo, boolean reparada) {}
 
     public record Semana(LocalDate segunda, Situacao situacao) {}
 
@@ -116,7 +127,8 @@ public final class CalculoDaOfensiva {
             semanas.add(new Semana(semana, situacaoDa(daqui)));
         }
 
-        // A sequência atual: da semana de agora para trás, até a primeira perdida.
+        // A sequência atual: da semana de agora para trás, até a primeira perdida. A que ainda se
+        // recupera (reparo) não quebra nem soma.
         int atual = 0;
         for (int i = semanas.size() - 1; i >= 0; i--) {
             var situacao = semanas.get(i).situacao();
@@ -138,11 +150,14 @@ public final class CalculoDaOfensiva {
                     recorde = Math.max(recorde, corrida);
                 }
                 case PERDIDA -> corrida = 0;
-                case EM_ANDAMENTO, SEM_META -> { }
+                case EM_ANDAMENTO, REPARAVEL, SEM_META -> { }
             }
         }
 
-        var daSemana = andamentos.stream().filter(p -> p.passaPor(estaSemana)).map(situacoes::get)
+        // O desta semana e, nos dias do reparo, o da semana passada que ainda se recupera.
+        var daSemana = andamentos.stream()
+                .filter(p -> p.passaPor(estaSemana) || situacoes.get(p).situacao() == Situacao.REPARAVEL)
+                .map(situacoes::get)
                 .sorted(java.util.Comparator.comparing(Andamento::prazo).thenComparing(Andamento::modulo))
                 .toList();
         return new Resultado(atual, recorde, cumpridas, semanas, daSemana);
@@ -155,13 +170,18 @@ public final class CalculoDaOfensiva {
             return null;
         }
         var prazo = p.prazo();
+        var prazoDoReparo = prazo.plus(REPARO);
+        // Antes do prazo, conta o feito até agora; depois dele, o feito até o fim do reparo.
+        var limite = agora.isBefore(prazo) ? prazo : prazoDoReparo;
         int aulas = 0;
         int aulasFeitas = 0;
         int questoes = 0;
         int questoesFeitas = 0;
+        boolean tudoNoPrazo = true;
         for (var item : meta) {
             var quando = concluido.apply(item.id());
-            var feito = quando != null && quando.isBefore(prazo);
+            var feito = quando != null && quando.isBefore(limite);
+            tudoNoPrazo &= quando != null && quando.isBefore(prazo);
             if (item.questao()) {
                 questoes++;
                 questoesFeitas += feito ? 1 : 0;
@@ -171,9 +191,18 @@ public final class CalculoDaOfensiva {
             }
         }
         var tudo = aulasFeitas == aulas && questoesFeitas == questoes;
-        var situacao = tudo ? Situacao.CUMPRIDA : agora.isBefore(prazo) ? Situacao.EM_ANDAMENTO : Situacao.PERDIDA;
+        Situacao situacao;
+        if (tudo) {
+            situacao = Situacao.CUMPRIDA;
+        } else if (agora.isBefore(prazo)) {
+            situacao = Situacao.EM_ANDAMENTO;
+        } else if (agora.isBefore(prazoDoReparo)) {
+            situacao = Situacao.REPARAVEL;
+        } else {
+            situacao = Situacao.PERDIDA;
+        }
         return new Andamento(p.moduloId(), p.modulo(), p.primeiraSemana(), p.ultimaSemana(), prazo,
-                aulas, aulasFeitas, questoes, questoesFeitas, situacao);
+                aulas, aulasFeitas, questoes, questoesFeitas, situacao, prazoDoReparo, tudo && !tudoNoPrazo);
     }
 
     private static Situacao situacaoDa(List<Andamento> daSemana) {
@@ -182,6 +211,9 @@ public final class CalculoDaOfensiva {
         }
         if (daSemana.stream().anyMatch(a -> a.situacao() == Situacao.PERDIDA)) {
             return Situacao.PERDIDA;
+        }
+        if (daSemana.stream().anyMatch(a -> a.situacao() == Situacao.REPARAVEL)) {
+            return Situacao.REPARAVEL;
         }
         if (daSemana.stream().anyMatch(a -> a.situacao() == Situacao.EM_ANDAMENTO)) {
             return Situacao.EM_ANDAMENTO;

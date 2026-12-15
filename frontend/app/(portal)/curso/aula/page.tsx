@@ -4,7 +4,7 @@ import { Check, CircleCheck } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
-import { CapituloConcluido, QuestoesTerminadas } from "@/components/Comemoracao";
+import { AulasTerminadas, CapituloConcluido, QuestoesTerminadas } from "@/components/Comemoracao";
 import { Exercicio } from "@/components/Exercicio";
 import { Player } from "@/components/Player";
 import { LinkDoPdf } from "@/components/Pdf";
@@ -12,6 +12,7 @@ import { Aviso, Botao, BotaoLink, Estado, Pagina, Progresso, botao } from "@/com
 import { abrirEmNovaAba, api, useDados, type AulaNoCurso, type ConteudoDaTurma, type ItemCurso } from "@/lib/api";
 import { enderecoDaAnalise, enderecoDaSecao, enderecoDoCapitulo } from "@/lib/curso";
 import { duracao, emBrasilia } from "@/lib/formato";
+import { retorno } from "@/lib/feedback";
 import { AVISO_DA_PREVIA, useNaPrevia, useUsuario } from "@/lib/sessao";
 
 export default function PaginaDaAula() {
@@ -60,6 +61,8 @@ function Modulo({ turmas, recarregar }: { turmas: ConteudoDaTurma[]; recarregar:
   const [erroAoMarcar, setErroAoMarcar] = useState("");
   // A correção das questões da seção acabou de sair (gabarito no fim): o parabéns com a análise.
   const [terminou, setTerminou] = useState(false);
+  // A aula (vídeo) que o aluno acabou de terminar nesta visita: o carimbo.
+  const [fimDaAula, setFimDaAula] = useState<number | null>(null);
   // Respondeu algo nesta visita: quem acabou de terminar vê o parabéns antes de ir para a análise.
   const respondeuAgora = useRef(false);
   // Só o aluno tem progresso: o professor abre esta tela para conferir, e nada é gravado.
@@ -97,6 +100,13 @@ function Modulo({ turmas, recarregar }: { turmas: ConteudoDaTurma[]; recarregar:
       const agora = i.id in feitasAgora ? feitasAgora[i.id] : i.questao?.respondida ? (i.questao.correta ?? null) : undefined;
       return agora === true || agora === false;
     });
+  // As aulas (vídeo e PDF) do capítulo e as questões que faltam: ver a última aula chama para elas.
+  const aulas = doCapitulo.filter((i) => !i.questao);
+  const aulasFeitas = aulas.filter(concluido).length;
+  const questoesQueFaltam = doCapitulo.filter((i) => i.questao && !concluido(i)).length;
+  const primeiraQuestao = modulo.submodulos
+    .flatMap((sub) => sub.itens.filter((i) => i.questao && !concluido(i)).map((i) => enderecoDaSecao(modulo.id, sub.id, i.id)))
+    .at(0);
   const anotar = (item: number, valor: boolean) => setConcluidosAgora((c) => (c[item] === valor ? c : { ...c, [item]: valor }));
 
   async function marcar(item: ItemCurso, valor: boolean) {
@@ -129,6 +139,14 @@ function Modulo({ turmas, recarregar }: { turmas: ConteudoDaTurma[]; recarregar:
           feitos={feitos}
           total={doCapitulo.length}
           proximo={seguinte && { nome: seguinte.nome, href: enderecoDoCapitulo(seguinte.id) }}
+        />
+      )}
+      {acompanha && (
+        <AulasTerminadas
+          modulo={modulo}
+          feitas={aulasFeitas}
+          total={aulas.length}
+          questoes={primeiraQuestao ? { faltam: questoesQueFaltam, href: primeiraQuestao } : null}
         />
       )}
       {acompanha && terminou && secao && (
@@ -164,7 +182,19 @@ function Modulo({ turmas, recarregar }: { turmas: ConteudoDaTurma[]; recarregar:
               }}
             />
           ) : atual.video ? (
-            <VideoDaAula key={atual.id} item={atual} acompanha={acompanha} aoMudar={(valor) => anotar(atual.id, valor)} />
+            <VideoDaAula
+              key={atual.id}
+              item={atual}
+              acompanha={acompanha}
+              aoMudar={(valor) => {
+                // Virou concluída agora (o vídeo chegou ao fim): é um marco.
+                if (valor && !concluido(atual)) {
+                  retorno.marco();
+                  setFimDaAula(atual.id);
+                }
+                anotar(atual.id, valor);
+              }}
+            />
           ) : atual.material ? (
             <Aviso tom="info" titulo="Esta aula é um PDF">
               Abra no leitor: dá para riscar por cima, e o que você marcar fica salvo.
@@ -197,10 +227,21 @@ function Modulo({ turmas, recarregar }: { turmas: ConteudoDaTurma[]; recarregar:
                 <Botao
                   variante={concluido(atual) ? "secundario" : "neutro"}
                   aria-pressed={concluido(atual)}
-                  onClick={() => marcar(atual, !concluido(atual))}
+                  onClick={() => {
+                    // Marcar na mão também é terminar a aula: o mesmo carimbo.
+                    if (atual.video && !concluido(atual)) {
+                      retorno.marco();
+                      setFimDaAula(atual.id);
+                    } else if (fimDaAula === atual.id) setFimDaAula(null);
+                    return marcar(atual, !concluido(atual));
+                  }}
                   title={concluido(atual) ? "Clique para desmarcar" : undefined}
                 >
-                  {concluido(atual) && <CircleCheck aria-hidden="true" className="size-[18px] text-sucesso-vivo" strokeWidth={2.4} />}
+                  {concluido(atual) && (
+                    <span className={`inline-flex rounded-full ${concluidosAgora[atual.id] ? "selo-pulsa" : ""}`}>
+                      <CircleCheck aria-hidden="true" className="size-[18px] text-sucesso-vivo" strokeWidth={2.4} />
+                    </span>
+                  )}
                   {concluido(atual) ? (atual.video ? "Assistida" : "Lido") : atual.video ? "Marcar como assistida" : "Marcar como lido"}
                 </Botao>
               )}
@@ -208,6 +249,20 @@ function Modulo({ turmas, recarregar }: { turmas: ConteudoDaTurma[]; recarregar:
               <Botao variante="primario" disabled={indice >= itens.length - 1} onClick={() => ir(indice + 1)}>Próximo</Botao>
             </div>
           </div>}
+          {acompanha && atual && fimDaAula === atual.id && aulasFeitas < aulas.length && (
+            <div role="status" className="entra-de-baixo flex flex-wrap items-center gap-x-2 gap-y-1 rounded-cartao border border-sucesso-borda bg-sucesso-fundo px-4 py-3">
+              <p className="flex items-center gap-2 font-semibold text-sucesso">
+                <span className="selo-pulsa inline-flex rounded-full">
+                  <CircleCheck aria-hidden="true" className="size-5 text-sucesso-vivo" strokeWidth={2.4} />
+                </span>
+                Aula concluída!
+              </p>
+              <p className="text-[15px] text-tinta-2">
+                {aulas.length - aulasFeitas === 1 ? "Falta 1 aula" : `Faltam ${aulas.length - aulasFeitas} aulas`} para fechar o capítulo
+                {questoesQueFaltam ? " e partir para as questões." : "."}
+              </p>
+            </div>
+          )}
           {erroAoMarcar && <Aviso tom="erro">{erroAoMarcar}</Aviso>}
         </div>
 

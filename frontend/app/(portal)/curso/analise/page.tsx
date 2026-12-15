@@ -7,7 +7,7 @@ import { OffCanvas } from "@/components/Camadas";
 import { Exercicio } from "@/components/Exercicio";
 import { GradeQuestoes } from "@/components/GradeQuestoes";
 import { Player } from "@/components/Player";
-import { Anel } from "@/components/Resultado";
+import { Anel, useContagem } from "@/components/Resultado";
 import { Aviso, Botao, BotaoLink, Cartao, Estado, Etiqueta, Pagina, TituloDeSecao } from "@/components/ui";
 import { api, useDados, type AnaliseDaSecao, type ConteudoDaTurma, type LigacaoDaAnalise, type QuestaoDaAnalise } from "@/lib/api";
 import { enderecoDaSecao, enderecoDoCapitulo } from "@/lib/curso";
@@ -84,7 +84,7 @@ function Conteudo({ a, moduloId, turmas }: { a: AnaliseDaSecao; moduloId: number
         <Anel percentual={a.percentual} tamanho={96} />
         <div className="min-w-0">
           <p className="font-titulo text-2xl font-bold text-tinta">
-            {a.acertos} de {a.total} <span className="text-base font-normal text-tinta-2">acertos</span>
+            <Contagem valor={a.acertos} /> de {a.total} <span className="text-base font-normal text-tinta-2">acertos</span>
           </p>
           {a.posicao && <p className="mt-1 text-[15px] font-medium text-sucesso">{a.posicao}</p>}
           <p className="mt-1 text-[15px] text-tinta-2">Clique numa questão da grade para ver a resolução.</p>
@@ -119,7 +119,7 @@ function Conteudo({ a, moduloId, turmas }: { a: AnaliseDaSecao; moduloId: number
                 <li key={p.assunto} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_auto]">
                   <span className="truncate text-[15px] font-medium text-tinta">{p.assunto}</span>
                   <span className="relative col-span-2 block h-2.5 rounded-full bg-gelo sm:col-span-1 sm:col-start-2 sm:row-start-1" aria-hidden="true">
-                    <span className="block h-full rounded-full bg-acento" style={{ width: `${Math.max(p.percentual, 2)}%` }} />
+                    <span className="barra-cresce block h-full rounded-full bg-acento" style={{ width: `${Math.max(p.percentual, 2)}%` }} />
                     <span className="absolute -top-1 h-[18px] w-0.5 bg-tinta" style={{ left: `calc(${Math.min(p.media_da_turma, 99.5)}% - 1px)` }} />
                   </span>
                   <span className="col-start-2 row-start-1 text-right text-[13px] tabular-nums text-suave sm:col-start-3">
@@ -297,4 +297,9 @@ function Pizza({ fatias, rotulo }: { fatias: Fatia[]; rotulo: string }) {
       </ul>
     </div>
   );
+}
+
+/** O número de acertos chegando junto com o anel. */
+function Contagem({ valor }: { valor: number }) {
+  return <span className="tabular-nums">{Math.round(useContagem(valor))}</span>;
 }

@@ -4,6 +4,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState, type FormEvent } from "react";
 import { Aviso, Botao, Campo, Cartao, Pagina } from "@/components/ui";
 import { api } from "@/lib/api";
+import { mudarPreferencias, retorno, usePreferencias } from "@/lib/feedback";
 import { inicioDe, useSessao, useUsuario } from "@/lib/sessao";
 
 export default function PaginaDaConta() {
@@ -83,6 +84,8 @@ function Conta() {
         </dl>
       </Cartao>
 
+      <SonsEAnimacoes />
+
       <Cartao className="p-6">
         <h2 className="text-lg font-semibold text-tinta">Trocar senha</h2>
         <p className="mt-1 text-[15px] text-suave">Pelo menos 10 caracteres. Uma frase curta é mais fácil de lembrar e mais difícil de adivinhar. Trocar a senha encerra as outras sessões.</p>
@@ -107,5 +110,49 @@ function Conta() {
         </form>
       </Cartao>
     </Pagina>
+  );
+}
+
+/** As duas chaves do retorno do portal. Valem neste aparelho (ver lib/feedback.ts). */
+function SonsEAnimacoes() {
+  const preferencias = usePreferencias();
+  return (
+    <Cartao className="p-6">
+      <h2 className="text-lg font-semibold text-tinta">Sons e animações</h2>
+      <p className="mt-1 text-[15px] text-suave">Valem neste aparelho. No celular, o som vem junto com uma vibração curta.</p>
+      <div className="mt-4 flex flex-col divide-y divide-borda">
+        <Chave
+          rotulo="Sons"
+          detalhe="Um toque curto ao acertar, ao errar e ao terminar uma aula."
+          ligada={preferencias.sons}
+          aoMudar={(sons) => {
+            mudarPreferencias({ sons });
+            if (sons) retorno.acerto();
+          }}
+        />
+        <Chave
+          rotulo="Animações"
+          detalhe="Transições entre telas e as comemorações. Desligadas, tudo aparece direto."
+          ligada={preferencias.animacoes}
+          aoMudar={(animacoes) => mudarPreferencias({ animacoes })}
+        />
+      </div>
+    </Cartao>
+  );
+}
+
+function Chave({ rotulo, detalhe, ligada, aoMudar }: { rotulo: string; detalhe: string; ligada: boolean; aoMudar: (ligada: boolean) => void }) {
+  return (
+    <label className="flex cursor-pointer items-center justify-between gap-4 py-3">
+      <span className="min-w-0">
+        <span className="block font-medium text-tinta">{rotulo}</span>
+        <span className="block text-[14px] text-suave">{detalhe}</span>
+      </span>
+      <input type="checkbox" role="switch" aria-label={rotulo} checked={ligada} onChange={(e) => aoMudar(e.target.checked)} className="peer sr-only" />
+      <span
+        aria-hidden="true"
+        className="relative h-7 w-12 shrink-0 rounded-full bg-borda-campo/60 transition-colors duration-200 peer-checked:bg-acento peer-focus-visible:ring-2 peer-focus-visible:ring-acento peer-focus-visible:ring-offset-2 after:absolute after:left-1 after:top-1 after:size-5 after:rounded-full after:bg-white after:shadow after:transition-transform after:duration-200 after:ease-mola peer-checked:after:translate-x-5"
+      />
+    </label>
   );
 }

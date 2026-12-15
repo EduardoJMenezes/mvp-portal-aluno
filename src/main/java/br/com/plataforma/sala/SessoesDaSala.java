@@ -162,7 +162,11 @@ public class SessoesDaSala {
 
     /** Os segundos estudados por aluno, na semana ou desde sempre. */
     public Map<Integer, Long> segundos(Periodo periodo, List<Integer> usuarios, Instant agora) {
-        var desde = periodo == Periodo.SEMANA ? comecoDaSemana(agora) : Instant.EPOCH;
+        return segundos(periodo == Periodo.SEMANA ? comecoDaSemana(agora) : Instant.EPOCH, agora, usuarios);
+    }
+
+    /** Os segundos estudados por aluno entre {@code desde} e {@code agora} (o que passa da borda é cortado). */
+    private Map<Integer, Long> segundos(Instant desde, Instant agora, List<Integer> usuarios) {
         var mapa = new HashMap<Integer, Long>();
         var filtro = usuarios == null ? "" : " AND s.usuario_id = ANY (?::int[])";
         var sql = """
@@ -189,7 +193,13 @@ public class SessoesDaSala {
     public record NoRanking(int posicao, int usuarioId, String nome, long segundos, boolean voce) {}
 
     /** O ranking: o top 10 e, para quem está fora dele, só a própria linha. */
-    public record Ranking(Periodo periodo, Instant desde, List<NoRanking> top, NoRanking voce) {}
+    public record Ranking(Periodo periodo, Instant desde, List<NoRanking> top, NoRanking voce, Evolucao evolucao) {}
+
+    /**
+     * O aluno contra ele mesmo, só na semana: o que já estudou nesta e o total da passada. A comparação
+     * é com a própria semana, nunca com os outros, e serve a quem está fora do top 10 também.
+     */
+    public record Evolucao(long estaSemana, long semanaPassada) {}
 
     public Ranking ranking(Periodo periodo, Integer eu, Instant agora) {
         fecharCaidas(agora);
@@ -222,6 +232,12 @@ public class SessoesDaSala {
         }
         var top = todos.stream().filter(n -> n.posicao() <= TAMANHO_DO_RANKING).toList();
         var voce = eu == null ? null : todos.stream().filter(NoRanking::voce).findFirst().orElse(null);
-        return new Ranking(periodo, periodo == Periodo.SEMANA ? comecoDaSemana(agora) : null, top, voce);
+        Evolucao evolucao = null;
+        if (periodo == Periodo.SEMANA && eu != null) {
+            var segunda = comecoDaSemana(agora);
+            var passada = segundos(segunda.minus(java.time.Duration.ofDays(7)), segunda, List.of(eu)).getOrDefault(eu, 0L);
+            evolucao = new Evolucao(segundos.getOrDefault(eu, 0L), passada);
+        }
+        return new Ranking(periodo, periodo == Periodo.SEMANA ? comecoDaSemana(agora) : null, top, voce, evolucao);
     }
 }

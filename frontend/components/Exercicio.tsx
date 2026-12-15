@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import { api, type Exercicio as Dados } from "@/lib/api";
+import { anotarResposta, retorno } from "@/lib/feedback";
 import { AVISO_DA_PREVIA, useNaPrevia, useUsuario } from "@/lib/sessao";
 import { TextoFormatado } from "@/lib/texto";
 import { VideoSobDemanda } from "./Player";
@@ -38,12 +39,16 @@ export function Exercicio({ item, aoResponder }: { item: number; aoResponder?: (
   const [marcada, setMarcada] = useState("");
   const [erro, setErro] = useState("");
   const [enviando, setEnviando] = useState(false);
+  // A resposta acabou de ser corrigida nesta tela: só aí a animação e o painel tocam (quem volta a
+  // uma questão já respondida vê o resultado parado). `sequencia`: acertos seguidos nesta visita.
+  const [agora, setAgora] = useState<{ sequencia: number } | null>(null);
   const previa = useNaPrevia();
   const chave = chaveDoRascunho(useUsuario().id, item);
 
   useEffect(() => {
     let vivo = true;
     setDados(null);
+    setAgora(null);
     setMarcada("");
     setErro("");
     api.questaoDaAula(item).then(
@@ -75,6 +80,13 @@ export function Exercicio({ item, aoResponder }: { item: number; aoResponder?: (
       const corrigida = await api.responderNaAula(item, marcada);
       setDados(corrigida);
       guardarMarcada(chave, "");
+      if (corrigida.correta !== null && corrigida.gabarito !== null) {
+        const sequencia = anotarResposta(corrigida.correta);
+        if (!corrigida.correta) retorno.erro();
+        else if (MARCOS_DA_SEQUENCIA.has(sequencia)) retorno.marco();
+        else retorno.acerto();
+        setAgora({ sequencia });
+      }
       aoResponder?.(corrigida.correta, corrigida.faltam);
     } catch (ex) {
       setErro(ex instanceof Error ? ex.message : "Não foi possível registrar a resposta.");
@@ -113,7 +125,7 @@ export function Exercicio({ item, aoResponder }: { item: number; aoResponder?: (
                 key={letra}
                 className={`flex items-start gap-3 rounded-cartao border px-4 py-3 ${
                   gabarito ? "border-sucesso-borda bg-sucesso-fundo" : errada ? "border-erro-borda bg-erro-fundo" : "border-borda bg-papel"
-                }`}
+                } ${agora && gabarito && dados.correta ? "alternativa-certa" : ""} ${agora && errada ? "alternativa-errada" : ""}`}
               >
                 <span
                   aria-hidden="true"
@@ -121,7 +133,19 @@ export function Exercicio({ item, aoResponder }: { item: number; aoResponder?: (
                     gabarito ? "border-sucesso bg-sucesso text-white" : errada ? "border-erro bg-erro text-white" : "border-borda-campo text-tinta-2"
                   }`}
                 >
-                  {gabarito ? "✓" : errada ? "✗" : letra}
+                  {gabarito ? (
+                    agora ? (
+                      <svg viewBox="0 0 24 24" className="check-desenha size-4" fill="none" stroke="currentColor" strokeWidth={3.2} strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M5 12.5l4.5 4.5L19 7.5" />
+                      </svg>
+                    ) : (
+                      "✓"
+                    )
+                  ) : errada ? (
+                    "✗"
+                  ) : (
+                    letra
+                  )}
                 </span>
                 <div className="min-w-0 flex-1">
                   <TextoFormatado texto={texto} compacto />
@@ -219,6 +243,9 @@ export function Exercicio({ item, aoResponder }: { item: number; aoResponder?: (
         </Aviso>
       )}
 
+      {/* Logo abaixo das alternativas: é onde o olho está quando ele confirma. */}
+      {agora && dados.respondida && corrigida && <PainelDaResposta correta={!!dados.correta} sequencia={agora.sequencia} />}
+
       {corrigida && (dados.resolucao_comentada || dados.resolucao) && (
         <div className="mt-6 flex flex-col gap-3 rounded-cartao bg-lilas p-4">
           <h3 className="text-sm font-semibold text-acento-forte">Resolução</h3>
@@ -227,6 +254,47 @@ export function Exercicio({ item, aoResponder }: { item: number; aoResponder?: (
         </div>
       )}
     </section>
+  );
+}
+
+/** Sequências que ganham o selo: a 3ª, a 5ª e a 10ª seguidas (as outras ganham só o número). */
+const MARCOS_DA_SEQUENCIA = new Set([3, 5, 10]);
+const CORES_DA_FAISCA = ["var(--color-atencao-vivo)", "var(--color-sucesso-vivo)", "var(--color-ceu)", "var(--color-violeta)"];
+
+/**
+ * O retorno da resposta, logo acima do enunciado. Acerto: verde, curto, com o número de seguidas a
+ * partir da 2ª e o selo nas marcantes. Erro: sem vermelho gritando, aponta para a resolução, que é
+ * onde o erro vira aprendizado.
+ */
+function PainelDaResposta({ correta, sequencia }: { correta: boolean; sequencia: number }) {
+  const selo = correta && MARCOS_DA_SEQUENCIA.has(sequencia);
+  return (
+    <div role="status" className={`painel-sobe mt-4 flex items-center gap-3 rounded-cartao px-4 py-3 ${correta ? "bg-sucesso-fundo" : "bg-lilas"}`}>
+      <div className="min-w-0 flex-1">
+        <p className={`font-semibold ${correta ? "text-sucesso" : "text-acento-forte"}`}>
+          {correta ? (sequencia >= 2 ? `Boa! ${sequencia} seguidas.` : "Boa, você acertou!") : "Não foi dessa vez."}
+        </p>
+        <p className="text-[14px] text-tinta-2">{correta ? "Confira a resolução para fixar o caminho." : "Leia a resolução abaixo: é errando e entendendo que fixa."}</p>
+      </div>
+      {selo && (
+        <span className="relative shrink-0">
+          <span className="selo-sequencia inline-flex items-center gap-1 rounded-full bg-atencao-vivo px-3 py-1 text-[13px] font-bold text-tinta shadow-suave">
+            🔥 {sequencia} seguidas!
+          </span>
+          {Array.from({ length: 10 }, (_, i) => {
+            const angulo = (i / 10) * Math.PI * 2;
+            return (
+              <span
+                key={i}
+                aria-hidden="true"
+                className="faisca"
+                style={{ background: CORES_DA_FAISCA[i % CORES_DA_FAISCA.length], "--dx": `${Math.cos(angulo) * 46}px`, "--dy": `${Math.sin(angulo) * 30}px` } as CSSProperties}
+              />
+            );
+          })}
+        </span>
+      )}
+    </div>
   );
 }
 

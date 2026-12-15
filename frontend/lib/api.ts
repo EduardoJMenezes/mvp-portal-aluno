@@ -930,7 +930,8 @@ export type SituacaoDoPedido = {
   cartao_parcelas: number | null;
 };
 
-export type SituacaoDaSemana = "CUMPRIDA" | "EM_ANDAMENTO" | "PERDIDA" | "SEM_META";
+/** REPARAVEL: a semana passou sem a meta, mas até o fim da quarta seguinte ainda se recupera. */
+export type SituacaoDaSemana = "CUMPRIDA" | "EM_ANDAMENTO" | "REPARAVEL" | "PERDIDA" | "SEM_META";
 
 /** Um módulo na meta da semana: o período vem da agenda, o prazo é o fim do último domingo. */
 export type AndamentoDaOfensiva = {
@@ -944,6 +945,10 @@ export type AndamentoDaOfensiva = {
   questoes: number;
   questoes_feitas: number;
   situacao: SituacaoDaSemana;
+  /** Até quando a semana não cumprida se recupera (meia-noite de quinta). */
+  prazo_do_reparo: string;
+  /** Cumprida dentro do reparo. */
+  reparada: boolean;
 };
 
 /** A ofensiva semanal do aluno e o top 5 do curso. Fora do top, a posição dele não vem. */
@@ -1036,7 +1041,8 @@ export type PeriodoDoRanking = "SEMANA" | "GERAL";
 export type NoRankingDaSala = { posicao: number; usuario_id: number; nome: string; segundos: number; voce: boolean };
 
 /** O top 10 e, para quem está fora dele, só a própria linha. */
-export type RankingDaSala = { periodo: PeriodoDoRanking; desde: string | null; top: NoRankingDaSala[]; voce: NoRankingDaSala | null };
+/** `evolucao`: só na semana, o aluno contra ele mesmo (segundos desta semana e da semana passada inteira). */
+export type RankingDaSala = { periodo: PeriodoDoRanking; desde: string | null; top: NoRankingDaSala[]; voce: NoRankingDaSala | null; evolucao: { esta_semana: number; semana_passada: number } | null };
 
 export type MensagemDaSala = {
   id: number;

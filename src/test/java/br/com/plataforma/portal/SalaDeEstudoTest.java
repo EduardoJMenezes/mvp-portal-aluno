@@ -230,6 +230,11 @@ class SalaDeEstudoTest extends BaseDoPortal {
         // A semana seguinte começa do zero; o geral continua somando.
         var semanaQueVem = t0.plus(java.time.Duration.ofDays(7));
         org.assertj.core.api.Assertions.assertThat(sessoes.ranking(SessoesDaSala.Periodo.SEMANA, null, semanaQueVem).top()).isEmpty();
+        // O aluno contra ele mesmo: na semana seguinte, a passada traz os 20 min dele, e esta começa em zero.
+        org.assertj.core.api.Assertions.assertThat(ranking.evolucao()).isEqualTo(new SessoesDaSala.Evolucao(20L * 60, 0));
+        org.assertj.core.api.Assertions.assertThat(sessoes.ranking(SessoesDaSala.Periodo.SEMANA, davi, semanaQueVem).evolucao())
+                .isEqualTo(new SessoesDaSala.Evolucao(0, 20L * 60));
+        org.assertj.core.api.Assertions.assertThat(sessoes.ranking(SessoesDaSala.Periodo.GERAL, davi, semanaQueVem).evolucao()).isNull();
         org.assertj.core.api.Assertions.assertThat(sessoes.ranking(SessoesDaSala.Periodo.GERAL, null, semanaQueVem).top()).hasSize(3);
     }
 

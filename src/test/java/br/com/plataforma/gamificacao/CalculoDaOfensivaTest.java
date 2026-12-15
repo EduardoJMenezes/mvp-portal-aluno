@@ -60,7 +60,7 @@ class CalculoDaOfensivaTest {
     void terminarDepoisDoDomingoPerdeASemanaEZeraASequencia() {
         var feitos = new HashMap<Integer, Instant>();
         feitos.putAll(fez(1, semana(1, 2)));
-        feitos.putAll(fez(2, semana(3, 1))); // o K02 era da semana 2
+        feitos.putAll(fez(2, semana(3, 3))); // o K02 era da semana 2; quinta já passou do reparo
         feitos.putAll(fez(3, semana(3, 2)));
         var r = CalculoDaOfensiva.calcular(List.of(periodo(1, 1, 1), periodo(2, 2, 2), periodo(3, 3, 3)), feitos,
                 semana(1, 0), semana(3, 4));
@@ -68,6 +68,54 @@ class CalculoDaOfensivaTest {
         assertThat(r.atual()).isEqualTo(1);
         assertThat(r.recorde()).isEqualTo(1);
         assertThat(r.cumpridas()).isEqualTo(2);
+    }
+
+    @Test
+    void naJanelaDoReparoASemanaNaoCumpridaNaoQuebraASequencia() {
+        // O K02 era da semana 2 e nada foi feito; é terça da semana 3: ainda dá para recuperar.
+        var r = CalculoDaOfensiva.calcular(List.of(periodo(1, 1, 1), periodo(2, 2, 2)), fez(1, semana(1, 2)),
+                semana(1, 0), semana(3, 1));
+
+        assertThat(r.atual()).isEqualTo(1);
+        assertThat(r.semanas()).extracting(CalculoDaOfensiva.Semana::situacao)
+                .containsExactly(Situacao.CUMPRIDA, Situacao.REPARAVEL, Situacao.SEM_META);
+        // O K02 aparece na meta desta semana, com o prazo do reparo: a meia-noite de quinta.
+        var k02 = r.daSemana().getFirst();
+        assertThat(k02.situacao()).isEqualTo(Situacao.REPARAVEL);
+        assertThat(k02.prazoDoReparo()).isEqualTo(em(S1.plusWeeks(2).plusDays(3), 0));
+    }
+
+    @Test
+    void terminarAteQuartaRecuperaASemana() {
+        var feitos = new HashMap<Integer, Instant>(fez(1, semana(1, 2)));
+        feitos.putAll(fez(2, semana(3, 2))); // quarta, 10h: dentro do reparo
+        var r = CalculoDaOfensiva.calcular(List.of(periodo(1, 1, 1), periodo(2, 2, 2)), feitos, semana(1, 0),
+                semana(3, 4));
+
+        assertThat(r.atual()).isEqualTo(2);
+        assertThat(r.recorde()).isEqualTo(2);
+        assertThat(r.semanas().get(1).situacao()).isEqualTo(Situacao.CUMPRIDA);
+        // Recuperada, ela sai da meta desta semana.
+        assertThat(r.daSemana()).isEmpty();
+    }
+
+    @Test
+    void reparadaSabeQueFoiRecuperadaECumpridaNoPrazoNao() {
+        var naHora = CalculoDaOfensiva.andamento(periodo(1, 1, 1), fez(1, semana(1, 2))::get, semana(2, 1));
+        var depois = CalculoDaOfensiva.andamento(periodo(1, 1, 1), fez(1, semana(2, 1))::get, semana(2, 4));
+        assertThat(naHora.reparada()).isFalse();
+        assertThat(depois.situacao()).isEqualTo(Situacao.CUMPRIDA);
+        assertThat(depois.reparada()).isTrue();
+    }
+
+    @Test
+    void passouAQuartaASemanaEPerdida() {
+        var r = CalculoDaOfensiva.calcular(List.of(periodo(1, 1, 1), periodo(2, 2, 2)), fez(1, semana(1, 2)),
+                semana(1, 0), semana(3, 3));
+
+        assertThat(r.atual()).isZero();
+        assertThat(r.semanas().get(1).situacao()).isEqualTo(Situacao.PERDIDA);
+        assertThat(r.daSemana()).isEmpty();
     }
 
     @Test

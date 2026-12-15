@@ -6,6 +6,7 @@ import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, type MouseEvent, type ReactNode } from "react";
 import { api, useDados, type BotaoDoAluno, type Funcionalidade } from "@/lib/api";
+import { aplicarPreferencias } from "@/lib/feedback";
 import { ehOperador, useSessao, useUsuario } from "@/lib/sessao";
 import { Botao } from "./ui";
 import { Doca } from "./sala/Doca";
@@ -212,6 +213,9 @@ export function AppShell({ children }: { children: ReactNode }) {
   const semMenu = operador || usuario.trocar_senha;
   const menu = useDados(() => (semMenu ? Promise.resolve([]) : api.menu()), [semMenu], semMenu ? undefined : 60);
   const destinos = doAluno(menu.dados ?? []);
+
+  // A chave "Animações" da conta vale desde a primeira tela.
+  useEffect(() => aplicarPreferencias(), []);
 
   // Os menus do cabeçalho são <details>: fecham ao clicar fora e com Esc, como se espera de um menu.
   useEffect(() => {

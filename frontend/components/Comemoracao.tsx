@@ -7,7 +7,7 @@
 import { BadgeCheck, X } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
-import { botao } from "./ui";
+import { Botao, botao } from "./ui";
 
 /** O capítulo que acabou de ser concluído: "Meu curso" lê para dar destaque ao cartão dele, uma vez. */
 export const CHAVE_DO_RECEM_CONCLUIDO = "capitulo-recem-concluido";
@@ -38,6 +38,9 @@ function sortear(quantas: number): Particula[] {
     };
   });
 }
+
+// O cartão fica acima da doca da sala de estudo, que mora no canto de baixo: no celular (e em tela
+// média) os dois disputariam o mesmo lugar, e a doca cobria os botões.
 
 /** As partículas, por cima de tudo e sem pegar clique. Somem sozinhas. */
 export function Estouro() {
@@ -90,7 +93,7 @@ export function CapituloConcluido({
   return (
     <>
       <Estouro />
-      <div className="pointer-events-none fixed inset-x-0 bottom-0 z-50 flex justify-center px-4 pb-5" role="status">
+      <div className="pointer-events-none fixed inset-x-0 bottom-0 z-50 flex justify-center px-4 pb-20 md:pb-5" role="status">
         <div className="comemoracao pointer-events-auto flex w-full max-w-lg items-start gap-3.5 rounded-2xl border border-sucesso-borda bg-papel p-4 shadow-suave">
           <span className="selo-pulsa flex size-11 shrink-0 items-center justify-center rounded-full bg-sucesso-fundo text-sucesso-vivo">
             <BadgeCheck aria-hidden="true" className="size-7" strokeWidth={2} />
@@ -126,7 +129,7 @@ export function QuestoesTerminadas({ total, analise, aoFechar }: { total: number
   return (
     <>
       <Estouro />
-      <div className="pointer-events-none fixed inset-x-0 bottom-0 z-50 flex justify-center px-4 pb-5" role="status">
+      <div className="pointer-events-none fixed inset-x-0 bottom-0 z-50 flex justify-center px-4 pb-20 md:pb-5" role="status">
         <div className="comemoracao pointer-events-auto flex w-full max-w-lg items-start gap-3.5 rounded-2xl border border-sucesso-borda bg-papel p-4 shadow-suave">
           <span className="selo-pulsa flex size-11 shrink-0 items-center justify-center rounded-full bg-sucesso-fundo text-sucesso-vivo">
             <BadgeCheck aria-hidden="true" className="size-7" strokeWidth={2} />
@@ -141,6 +144,64 @@ export function QuestoesTerminadas({ total, analise, aoFechar }: { total: number
             </div>
           </div>
           <button type="button" onClick={aoFechar} aria-label="Fechar" className="-mr-1 -mt-1 flex size-8 shrink-0 items-center justify-center rounded-lg text-suave hover:bg-canvas hover:text-tinta">
+            <X aria-hidden="true" className="size-[18px]" />
+          </button>
+        </div>
+      </div>
+    </>
+  );
+}
+
+/**
+ * O aluno acabou de ver a última aula do capítulo (vídeo ou PDF) e ainda há questões por fazer:
+ * o estouro, os parabéns e o caminho para as questões, que é o que fixa. Como o capítulo
+ * concluído, só dispara na virada, durante a visita. Capítulo sem questões não chega aqui: ver as
+ * aulas já é concluir o capítulo, e quem comemora é o `CapituloConcluido`.
+ */
+export function AulasTerminadas({
+  modulo,
+  feitas,
+  total,
+  questoes,
+}: {
+  modulo: { id: number; nome: string };
+  feitas: number;
+  total: number;
+  /** Quantas faltam e onde começar; sem nenhuma por fazer, nada aparece. */
+  questoes: { faltam: number; href: string } | null;
+}) {
+  const antes = useRef<{ modulo: number; feitas: number } | null>(null);
+  const [aberto, setAberto] = useState(false);
+
+  useEffect(() => {
+    const anterior = antes.current;
+    antes.current = { modulo: modulo.id, feitas };
+    const mesmoCapitulo = anterior?.modulo === modulo.id;
+    if (mesmoCapitulo && total > 0 && anterior.feitas < total && feitas === total) setAberto(true);
+    else if (!mesmoCapitulo || feitas < total) setAberto(false);
+  }, [modulo.id, feitas, total]);
+
+  if (!aberto || !questoes) return null;
+  return (
+    <>
+      <Estouro />
+      <div className="pointer-events-none fixed inset-x-0 bottom-0 z-50 flex justify-center px-4 pb-20 md:pb-5" role="status">
+        <div className="comemoracao pointer-events-auto flex w-full max-w-lg items-start gap-3.5 rounded-2xl border border-sucesso-borda bg-papel p-4 shadow-suave">
+          <span className="selo-pulsa flex size-11 shrink-0 items-center justify-center rounded-full bg-sucesso-fundo text-sucesso-vivo">
+            <BadgeCheck aria-hidden="true" className="size-7" strokeWidth={2} />
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="font-titulo text-lg font-bold leading-snug text-tinta">Parabéns, aulas concluídas!</p>
+            <p className="mt-0.5 text-[15px] text-tinta-2">
+              Você viu todas as aulas de <span className="font-semibold">{modulo.nome}</span>. Agora{" "}
+              {questoes.faltam === 1 ? "a questão do capítulo fixa" : `as ${questoes.faltam} questões do capítulo fixam`} o que você aprendeu.
+            </p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <Link href={questoes.href} onClick={() => setAberto(false)} className={botao("primario", "pequeno")}>Fazer as questões</Link>
+              <Botao tamanho="pequeno" onClick={() => setAberto(false)}>Agora não</Botao>
+            </div>
+          </div>
+          <button type="button" onClick={() => setAberto(false)} aria-label="Fechar" className="-mr-1 -mt-1 flex size-8 shrink-0 items-center justify-center rounded-lg text-suave hover:bg-canvas hover:text-tinta">
             <X aria-hidden="true" className="size-[18px]" />
           </button>
         </div>

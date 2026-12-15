@@ -316,7 +316,9 @@ export function Pagina({
   children: ReactNode;
 }) {
   return (
-    <main className={`mx-auto w-full px-4 pb-16 pt-6 sm:px-6 sm:pt-8 ${estreita ? "max-w-3xl" : "max-w-6xl"}`}>
+    // A tela nova entra esmaecendo e subindo um pouco (.tela-entra), só ela: nada de foto da tela
+    // antiga por cima (o View Transition fazia isso, e com dado chegando depois ficava sobreposto).
+    <main className={`tela-entra mx-auto w-full px-4 pb-16 pt-6 sm:px-6 sm:pt-8 ${estreita ? "max-w-3xl" : "max-w-6xl"}`}>
       {voltar && (
         <Link href={voltar.href} className="mb-3 inline-flex items-center gap-1.5 text-sm font-medium text-suave hover:text-acento">
           <ArrowLeft aria-hidden="true" className="size-4" /> {voltar.rotulo}
@@ -381,7 +383,7 @@ export function Progresso({ feitos, total, rotulo, className = "" }: { feitos: n
       aria-valuetext={`${feitos} de ${total}`}
       className={`block h-1.5 overflow-hidden rounded-full bg-gelo ${className}`}
     >
-      <span className={`block h-full rounded-full transition-[width] duration-500 ${completo ? "bg-sucesso-vivo" : "bg-acento"}`} style={{ width: `${total ? Math.min(100, (feitos / total) * 100) : 0}%` }} />
+      <span className={`block h-full rounded-full transition-[width] duration-700 ease-mola ${completo ? "bg-sucesso-vivo" : "bg-acento"}`} style={{ width: `${total ? Math.min(100, (feitos / total) * 100) : 0}%` }} />
     </span>
   );
 }

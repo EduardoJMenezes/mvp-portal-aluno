@@ -33,7 +33,7 @@ export function SuaOfensiva({ ofensiva }: { ofensiva: Ofensiva }) {
               <p className="font-titulo text-3xl font-bold tabular-nums leading-none text-tinta">
                 {plural(atual, "semana", "semanas")}
               </p>
-              <p className="mt-1 text-[15px] text-suave">{frase(atual, situacao_da_semana)}</p>
+              <p className="mt-1 text-[15px] text-suave">{frase(atual, situacao_da_semana, da_semana)}</p>
             </div>
           </div>
           <UltimasSemanas semanas={ofensiva.ultimas_semanas} />
@@ -52,7 +52,14 @@ export function SuaOfensiva({ ofensiva }: { ofensiva: Ofensiva }) {
   );
 }
 
-function frase(atual: number, situacao: SituacaoDaSemana): string {
+function frase(atual: number, situacao: SituacaoDaSemana, daSemana: AndamentoDaOfensiva[]): string {
+  // O reparo vem antes de tudo: é o que salva a sequência, e só vale até quarta.
+  const reparo = daSemana.find((a) => a.situacao === "REPARAVEL");
+  if (reparo) {
+    return atual > 0
+      ? `A semana passada ficou faltando. Termine até ${dia(reparo.prazo_do_reparo)} e suas ${atual} ${atual === 1 ? "semana continua" : "semanas continuam"}.`
+      : `A semana passada ficou faltando. Termine até ${dia(reparo.prazo_do_reparo)} para ela contar.`;
+  }
   if (situacao === "CUMPRIDA") return "Semana garantida. Continue assim!";
   if (situacao === "EM_ANDAMENTO") return atual > 0 ? "Termine a meta desta semana para somar mais uma." : "Termine a meta desta semana para começar a sua ofensiva.";
   if (situacao === "PERDIDA") return "A meta desta semana passou. Na próxima, recomeça.";
@@ -62,6 +69,7 @@ function frase(atual: number, situacao: SituacaoDaSemana): string {
 const COR: Record<SituacaoDaSemana, string> = {
   CUMPRIDA: "bg-[#fab005] border-[#e8590c]",
   EM_ANDAMENTO: "bg-papel border-acento border-dashed",
+  REPARAVEL: "bg-atencao-fundo border-atencao-vivo border-dashed",
   PERDIDA: "bg-gelo border-borda",
   SEM_META: "bg-transparent border-borda border-dotted",
 };
@@ -69,6 +77,7 @@ const COR: Record<SituacaoDaSemana, string> = {
 const LEGENDA: Record<SituacaoDaSemana, string> = {
   CUMPRIDA: "cumprida",
   EM_ANDAMENTO: "em andamento",
+  REPARAVEL: "dá para recuperar até quarta",
   PERDIDA: "não cumprida",
   SEM_META: "sem capítulo",
 };
@@ -89,14 +98,15 @@ function UltimasSemanas({ semanas }: { semanas: Ofensiva["ultimas_semanas"] }) {
 
 function MetaDoModulo({ andamento: a }: { andamento: AndamentoDaOfensiva }) {
   const feito = a.situacao === "CUMPRIDA";
+  const reparo = a.situacao === "REPARAVEL";
   return (
-    <li className="flex flex-col gap-2">
+    <li className={`flex flex-col gap-2 ${reparo ? "-mx-2 rounded-campo bg-atencao-fundo px-2 py-2" : ""}`}>
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
         <LinkDeTitulo href={enderecoDoCapitulo(a.modulo_id)} className="font-semibold">
           {a.modulo}
         </LinkDeTitulo>
-        <span className={`text-[13px] ${feito ? "font-semibold text-sucesso" : "text-suave"}`}>
-          {feito ? "Feito!" : a.situacao === "PERDIDA" ? "Prazo encerrado" : `até ${prazo(a.prazo)}`}
+        <span className={`text-[13px] ${feito ? "font-semibold text-sucesso" : reparo ? "font-semibold text-atencao" : "text-suave"}`}>
+          {feito ? (a.reparada ? "Recuperada!" : "Feito!") : reparo ? `Recupere até ${dia(a.prazo_do_reparo)}` : a.situacao === "PERDIDA" ? "Prazo encerrado" : `até ${prazo(a.prazo)}`}
         </span>
       </div>
       {a.aulas > 0 && <Linha rotulo="Aulas" feitos={a.aulas_feitas} total={a.aulas} />}
@@ -156,6 +166,12 @@ function TopCinco({ top, noTop, atual }: { top: Ofensiva["top"]; noTop: boolean;
 function diaMes(data: string): string {
   const [, mes, dia] = data.split("-");
   return `${dia}/${mes}`;
+}
+
+/** O fim do reparo é a meia-noite de quinta: para o aluno, é "quarta-feira". */
+function dia(iso: string): string {
+  const vespera = new Date(new Date(iso).getTime() - 60_000);
+  return vespera.toLocaleDateString("pt-BR", { weekday: "long", timeZone: "America/Sao_Paulo" });
 }
 
 /** O prazo é a meia-noite de segunda: para o aluno, é o domingo anterior. */
