@@ -58,7 +58,12 @@ export function Sessao({ children }: { children: ReactNode }) {
     }
     if (usuario.trocar_senha && caminho !== "/conta") return "/conta/?trocar=1";
     if (caminho.startsWith("/admin") && !ehOperador(usuario)) return "/";
-    if (ehOperador(usuario) && ehDoAluno(caminho)) return "/admin/";
+    if (ehOperador(usuario) && ehDoAluno(caminho)) {
+      // O professor que abre um capítulo do aluno (o QR Code da apostila, um link no chat) cai no
+      // mesmo capítulo, no editor do curso, em vez de no painel: é como ele confere o que o QR abre.
+      const modulo = typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("modulo");
+      return caminho.startsWith("/curso") && modulo && /^\d+$/.test(modulo) ? `/admin/biblioteca/?modulo=${modulo}` : "/admin/";
+    }
     return null;
   }, [conferido, caminho, usuario]);
 
