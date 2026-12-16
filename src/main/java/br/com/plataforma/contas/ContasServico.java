@@ -380,6 +380,38 @@ public class ContasServico {
         return new Desmatriculado(turma.getNome(), usuario.getNome(), true);
     }
 
+    public record Transferido(String aluno, String de, String para) {}
+
+    /**
+     * Muda o aluno de turma de uma vez: sai de {@code de} e entra em {@code para} na mesma
+     * transação, sem o intervalo em que ele ficaria sem turma (ou em duas). As outras turmas dele
+     * não mudam, e o que já fez (tentativas, respostas, progresso) continua no histórico.
+     */
+    @Transactional
+    public Transferido transferir(Identidade ident, String alunoRef, Turma de, Turma para) {
+        ident.exigirOperador();
+        ident.exigirHumanoNoPortal("Mudar aluno de turma");
+        var usuario = resolverAluno(alunoRef);
+        if (de.getId().equals(para.getId())) {
+            throw new RegraDeNegocio("Escolha uma turma diferente de %s para mudar %s."
+                    .formatted(de.getNome(), usuario.getNome()));
+        }
+        var matricula = matriculas.findByUsuarioIdAndTurma(usuario.getId(), de)
+                .orElseThrow(() -> new NaoEncontrado("%s não está em %s. Turmas dele: %s.".formatted(
+                        usuario.getNome(), de.getNome(), turmasPorExtenso(usuario))));
+        if (matriculas.findByUsuarioIdAndTurma(usuario.getId(), para).isPresent()) {
+            throw new RegraDeNegocio(("%s já está em %s. Para deixá-lo só lá, tire-o de %s.")
+                    .formatted(usuario.getNome(), para.getNome(), de.getNome()));
+        }
+        matricula.mudarPara(para);
+        return new Transferido(usuario.getNome(), de.getNome(), para.getNome());
+    }
+
+    private String turmasPorExtenso(Usuario u) {
+        var nomes = matriculas.nomesDasTurmasDe(u.getId());
+        return nomes.isEmpty() ? "nenhuma" : String.join(", ", nomes);
+    }
+
     public record SenhaRedefinida(AlunoNaLista aluno, String senhaTemporaria) {}
 
     /** Nova senha temporária para um aluno. As sessões dele caem na hora. */

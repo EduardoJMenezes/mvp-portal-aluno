@@ -1,6 +1,6 @@
 "use client";
 
-import { KeyRound, UserMinus, UserPlus } from "lucide-react";
+import { ArrowRightLeft, KeyRound, UserMinus, UserPlus } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { AnaliseDoSimuladoParaOProfessor, AnaliseGeral } from "@/components/Analise";
@@ -48,7 +48,7 @@ function BuscaDeAlunos() {
   const [matriculando, setMatriculando] = useState(false);
   const [cadastrando, setCadastrando] = useState(false);
   // Pôr ou tirar um aluno de uma turma, pela linha dele: a matrícula é um vínculo à parte.
-  const [vinculo, setVinculo] = useState<{ modo: "adicionar" | "tirar"; aluno: AlunoNaBusca } | null>(null);
+  const [vinculo, setVinculo] = useState<{ modo: "adicionar" | "tirar" | "mudar"; aluno: AlunoNaBusca; de?: number } | null>(null);
   const [erro, setErro] = useState("");
   const [dialogo, confirmar] = useConfirmar();
   const termo = semAcento(busca.trim());
@@ -122,6 +122,7 @@ function BuscaDeAlunos() {
           modo={vinculo.modo}
           aluno={vinculo.aluno}
           turmas={turmas.dados ?? []}
+          de={vinculo.de}
           aoTerminar={() => void alunos.recarregar()}
           aoFechar={() => setVinculo(null)}
         />
@@ -220,6 +221,11 @@ function BuscaDeAlunos() {
                                 { rotulo: "Gerar nova senha", icone: KeyRound, aoEscolher: () => void redefinir(a) },
                                 "divisor" as const,
                                 { rotulo: "Adicionar a uma turma", icone: UserPlus, aoEscolher: () => setVinculo({ modo: "adicionar", aluno: a }) },
+                                ...(turma
+                                  ? [{ rotulo: "Mudar para outra turma", icone: ArrowRightLeft, aoEscolher: () => setVinculo({ modo: "mudar", aluno: a, de: turma.id }) }]
+                                  : a.turmas.length > 0
+                                    ? [{ rotulo: "Mudar de turma", icone: ArrowRightLeft, aoEscolher: () => setVinculo({ modo: "mudar", aluno: a }) }]
+                                    : []),
                                 ...(turma
                                   ? [{ rotulo: "Tirar desta turma", icone: UserMinus, perigo: true, aoEscolher: () => void tirar(a) }]
                                   : a.turmas.length > 0

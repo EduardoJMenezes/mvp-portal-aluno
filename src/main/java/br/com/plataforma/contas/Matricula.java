@@ -43,6 +43,14 @@ public class Matricula {
         this.pedidoId = pedidoId;
     }
 
+    /**
+     * A mesma matrícula, noutra turma. O pedido que a deu vai junto: o acesso que a compra paga
+     * passa a ser a turma nova, e um reembolso tira o aluno de lá.
+     */
+    void mudarPara(Turma turma) {
+        this.turma = turma;
+    }
+
     public Integer getId() {
         return id;
     }

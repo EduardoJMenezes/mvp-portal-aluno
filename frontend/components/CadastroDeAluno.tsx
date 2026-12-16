@@ -92,24 +92,35 @@ export function CadastrarAluno({
  * Pôr um aluno que já existe numa turma, ou tirar de uma em que ele está. A matrícula é o vínculo
  * entre os dois, e se faz dos dois lados: daqui, da linha do aluno.
  */
+/**
+ * O vínculo aluno-turma, pela linha do aluno: pôr numa turma, tirar de uma, ou mudar de uma para
+ * outra num passo só (sem o aluno ficar no meio do caminho sem turma). `de`: a turma de onde
+ * ele sai, quando a tela já está numa turma.
+ */
 export function TurmaDoAluno({
   modo,
   aluno,
   turmas,
+  de,
   aoTerminar,
   aoFechar,
 }: {
-  modo: "adicionar" | "tirar";
+  modo: "adicionar" | "tirar" | "mudar";
   aluno: { id: number; nome: string; email: string; turmas: string[] };
   turmas: Turma[];
+  de?: number;
   aoTerminar: () => void;
   aoFechar: () => void;
 }) {
-  const opcoes = turmas.filter((t) => (modo === "adicionar" ? !aluno.turmas.includes(t.nome) : aluno.turmas.includes(t.nome)));
+  const dele = turmas.filter((t) => aluno.turmas.includes(t.nome));
+  const outras = turmas.filter((t) => !aluno.turmas.includes(t.nome));
+  const opcoes = modo === "tirar" ? dele : outras;
+  const [origem, setOrigem] = useState<number | null>(de ?? dele[0]?.id ?? null);
   const [turma, setTurma] = useState<number | null>(opcoes[0]?.id ?? null);
   const [erro, setErro] = useState("");
   const [salvando, setSalvando] = useState(false);
   const saida = useSaida(aoFechar);
+  const nomeDe = (id: number | null) => turmas.find((t) => t.id === id)?.nome ?? "";
 
   async function confirmar() {
     if (turma == null) return;
@@ -117,7 +128,8 @@ export function TurmaDoAluno({
     setErro("");
     try {
       if (modo === "adicionar") await api.matricular(turma, aluno.email, aluno.nome);
-      else await api.desmatricular(turma, aluno.id);
+      else if (modo === "tirar") await api.desmatricular(turma, aluno.id);
+      else if (origem != null) await api.mudarDeTurma(origem, aluno.id, turma);
       aoTerminar();
       saida.fechar();
     } catch (ex) {
@@ -127,38 +139,67 @@ export function TurmaDoAluno({
     }
   }
 
+  const titulo = {
+    adicionar: `Adicionar ${aluno.nome} a uma turma`,
+    tirar: `Tirar ${aluno.nome} de uma turma`,
+    mudar: `Mudar ${aluno.nome} de turma`,
+  }[modo];
+  const legenda = {
+    adicionar: "Ele passa a ver o curso e os simulados da turma na hora.",
+    tirar: "Ele perde o acesso ao curso e aos simulados da turma na hora. A conta continua, e o que ele já fez fica no histórico.",
+    mudar: "Ele sai de uma turma e entra na outra de uma vez. As outras turmas dele não mudam, e o que já fez fica no histórico.",
+  }[modo];
+  const rotulo = { adicionar: "Adicionar", tirar: "Tirar da turma", mudar: "Mudar de turma" }[modo];
+  const semOpcao =
+    modo === "adicionar" ? "Ele já está em todas as turmas." : modo === "tirar" ? "Ele não está em nenhuma turma." : dele.length === 0 ? "Ele não está em nenhuma turma: use \"Adicionar a uma turma\"." : "Ele já está em todas as turmas: não há para onde mudar.";
+  const podeMudar = modo !== "mudar" || (dele.length > 0 && outras.length > 0);
+
   return (
     <Modal
       {...saida}
       aoFechar={() => !salvando && saida.fechar()}
       tamanho="pequeno"
-      titulo={modo === "adicionar" ? `Adicionar ${aluno.nome} a uma turma` : `Tirar ${aluno.nome} de uma turma`}
-      legenda={
-        modo === "adicionar"
-          ? "Ele passa a ver o curso e os simulados da turma na hora."
-          : "Ele perde o acesso ao curso e aos simulados da turma na hora. A conta continua, e o que ele já fez fica no histórico."
-      }
+      titulo={titulo}
+      legenda={legenda}
       rodape={
         <div className="flex flex-wrap justify-end gap-2">
           <Botao onClick={saida.fechar} disabled={salvando}>Cancelar</Botao>
-          <Botao variante={modo === "adicionar" ? "primario" : "perigo"} disabled={turma == null} ocupado={salvando} onClick={() => confirmar()}>
-            {modo === "adicionar" ? "Adicionar" : "Tirar da turma"}
+          <Botao variante={modo === "tirar" ? "perigo" : "primario"} disabled={turma == null || !podeMudar} ocupado={salvando} onClick={() => confirmar()}>
+            {rotulo}
           </Botao>
         </div>
       }
     >
-      {opcoes.length === 0 ? (
-        <Aviso tom="info">{modo === "adicionar" ? "Ele já está em todas as turmas." : "Ele não está em nenhuma turma."}</Aviso>
+      {opcoes.length === 0 || !podeMudar ? (
+        <Aviso tom="info">{semOpcao}</Aviso>
       ) : (
-        <Campo rotulo="Turma">
-          {(id) => (
-            <select id={id} value={turma ?? ""} onChange={(e) => setTurma(Number(e.target.value))} className="campo">
-              {opcoes.map((t) => (
-                <option key={t.id} value={t.id}>{t.nome}</option>
-              ))}
-            </select>
-          )}
-        </Campo>
+        <div className="flex flex-col gap-4">
+          {modo === "mudar" &&
+            (de != null || dele.length === 1 ? (
+              <p className="text-[15px] text-tinta-2">
+                Sai de <strong className="font-semibold text-tinta">{nomeDe(origem)}</strong>
+              </p>
+            ) : (
+              <Campo rotulo="Sai de">
+                {(id) => (
+                  <select id={id} value={origem ?? ""} onChange={(e) => setOrigem(Number(e.target.value))} className="campo">
+                    {dele.map((t) => (
+                      <option key={t.id} value={t.id}>{t.nome}</option>
+                    ))}
+                  </select>
+                )}
+              </Campo>
+            ))}
+          <Campo rotulo={modo === "mudar" ? "Vai para" : "Turma"}>
+            {(id) => (
+              <select id={id} value={turma ?? ""} onChange={(e) => setTurma(Number(e.target.value))} className="campo">
+                {opcoes.map((t) => (
+                  <option key={t.id} value={t.id}>{t.nome}</option>
+                ))}
+              </select>
+            )}
+          </Campo>
+        </div>
       )}
       {erro && <Aviso tom="erro" className="mt-3">{erro}</Aviso>}
     </Modal>

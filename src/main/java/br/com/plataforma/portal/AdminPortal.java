@@ -149,6 +149,13 @@ public class AdminPortal {
         return catalogo.editarTurma(ident, turma, dados.nome());
     }
 
+    /** Exclui a turma vazia (remoção lógica). Com aluno ou à venda num plano, recusa dizendo por quê. */
+    @DeleteMapping("/turmas/{turma}")
+    public CatalogoServico.TurmaRemovida removerTurma(@AuthenticationPrincipal Identidade ident,
+            @PathVariable String turma) {
+        return catalogo.removerTurma(ident, turma);
+    }
+
     // --- alunos e matrículas -------------------------------------------------
 
     public record MatriculaIn(@NotBlank @Email String email, @Size(max = 120) String nome) {}
@@ -185,6 +192,17 @@ public class AdminPortal {
     public ContasServico.Desmatriculado desmatricular(@AuthenticationPrincipal Identidade ident,
             @PathVariable String turma, @PathVariable String aluno) {
         return contas.desmatricular(ident, catalogo.resolverTurma(turma), aluno);
+    }
+
+    public record TransferenciaIn(@NotNull Integer para) {}
+
+    /** Muda o aluno desta turma para outra, num passo só. */
+    @PostMapping("/turmas/{turma}/alunos/{aluno}/transferencia")
+    @Transactional
+    public ContasServico.Transferido transferir(@AuthenticationPrincipal Identidade ident,
+            @PathVariable String turma, @PathVariable String aluno, @Valid @RequestBody TransferenciaIn dados) {
+        return contas.transferir(ident, aluno, catalogo.resolverTurma(turma),
+                catalogo.resolverTurma(String.valueOf(dados.para())));
     }
 
     /** Senha temporária nova, mostrada uma vez. As sessões do aluno caem. */

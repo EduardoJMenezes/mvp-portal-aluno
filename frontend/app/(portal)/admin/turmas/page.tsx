@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useId, useState, type FormEvent } from "react";
 import { Modal, useSaida } from "@/components/Camadas";
-import { Aviso, Botao, Campo, Cartao, Estado, Etiqueta, Formulario, Pagina, Vazio } from "@/components/ui";
+import { Aviso, Botao, Campo, Cartao, Estado, Etiqueta, Formulario, Pagina, Vazio, useConfirmar } from "@/components/ui";
 import { api, useDados, type Turma } from "@/lib/api";
 import { plural } from "@/lib/formato";
 
@@ -85,6 +85,33 @@ function LinhaDaTurma({ turma, aoMudar }: { turma: Turma; aoMudar: () => void })
   const [editando, setEditando] = useState(false);
   const [nome, setNome] = useState(turma.nome);
   const [erro, setErro] = useState("");
+  const [dialogo, confirmar] = useConfirmar();
+  const motivoDoSemExcluir = `Só se exclui turma sem aluno. Mova ou tire ${turma.alunos === 1 ? "o aluno" : `os ${turma.alunos} alunos`} em Alunos antes.`;
+
+  async function excluir() {
+    const sim = await confirmar({
+      titulo: `Excluir a turma ${turma.nome}?`,
+      texto: (
+        <div className="flex flex-col gap-2">
+          <p>Ela sai da lista e do curso. Nenhum aluno é afetado: a turma está vazia.</p>
+          <p>
+            Os módulos que ela recebe continuam na biblioteca e nas outras turmas; simulados, materiais, aulas ao vivo e eventos da agenda
+            continuam no acervo. O menu do aluno desta turma sai junto.
+          </p>
+        </div>
+      ),
+      confirmar: "Excluir turma",
+      perigo: true,
+    });
+    if (!sim) return;
+    setErro("");
+    try {
+      await api.removerTurma(turma.id);
+      aoMudar();
+    } catch (ex) {
+      setErro((ex as Error).message);
+    }
+  }
 
   async function salvar(e: FormEvent) {
     e.preventDefault();
@@ -100,6 +127,7 @@ function LinhaDaTurma({ turma, aoMudar }: { turma: Turma; aoMudar: () => void })
 
   return (
     <Cartao como="li" className="flex flex-col gap-3 p-5">
+      {dialogo}
       {editando ? (
         <Formulario onSubmit={salvar} className="flex flex-col gap-3">
           <Campo rotulo="Nome">{(id) => <input id={id} required maxLength={120} value={nome} onChange={(e) => setNome(e.target.value)} className="campo" />}</Campo>
@@ -113,7 +141,19 @@ function LinhaDaTurma({ turma, aoMudar }: { turma: Turma; aoMudar: () => void })
         <>
           <div className="flex items-start justify-between gap-3">
             <h2 className="text-lg font-semibold text-tinta">{turma.nome}</h2>
-            <Botao tamanho="mini" onClick={() => setEditando(true)}>Renomear</Botao>
+            <div className="flex shrink-0 gap-1">
+              <Botao tamanho="mini" onClick={() => setEditando(true)}>Renomear</Botao>
+              <Botao
+                tamanho="mini"
+                variante="perigo"
+                disabled={turma.alunos > 0}
+                title={turma.alunos > 0 ? motivoDoSemExcluir : undefined}
+                aria-describedby={turma.alunos > 0 ? `sem-excluir-${turma.id}` : undefined}
+                onClick={() => excluir()}
+              >
+                Excluir
+              </Botao>
+            </div>
           </div>
           <div className="flex flex-wrap gap-2">
             <Etiqueta>{plural(turma.alunos, "aluno")}</Etiqueta>
@@ -126,6 +166,10 @@ function LinhaDaTurma({ turma, aoMudar }: { turma: Turma; aoMudar: () => void })
             <Link href={`/admin/turmas/desempenho/?turma=${turma.id}`} className="inline-flex rounded-full border border-borda px-4 py-1.5 text-sm font-semibold text-tinta hover:border-suave">Desempenho</Link>
             <Link href={`/admin/turmas/menu/?turma=${turma.id}`} className="inline-flex rounded-full border border-borda px-4 py-1.5 text-sm font-semibold text-tinta hover:border-suave">Menu do aluno</Link>
           </div>
+          {turma.alunos > 0 && (
+            <p id={`sem-excluir-${turma.id}`} className="text-[13px] text-suave">{motivoDoSemExcluir}</p>
+          )}
+          {erro && <Aviso tom="erro">{erro}</Aviso>}
         </>
       )}
     </Cartao>

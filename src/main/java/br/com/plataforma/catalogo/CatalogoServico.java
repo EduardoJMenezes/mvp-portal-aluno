@@ -280,6 +280,44 @@ public class CatalogoServico {
         return new TurmaCadastrada(t.getId(), t.getNome());
     }
 
+    public record TurmaRemovida(Integer id, String nome) {}
+
+    /**
+     * Exclui a turma — remoção lógica, como tudo: {@code removido_em} preenchido, e o
+     * {@code @SQLRestriction} faz dela "não existe" em todo canto.
+     *
+     * <p>Só sai turma sem aluno. Aluno e turma existem um sem o outro, e excluir a turma não mexe em
+     * aluno: quem estiver nela é movido ou tirado antes, uma decisão por aluno, pela tela de alunos.
+     * Também fica a turma que um plano no ar vende — quem comprasse seria matriculado numa turma
+     * que não existe e não veria nada.
+     *
+     * <p>O resto do que a turma carrega sai junto sem apagar nada, porque são ligações, não
+     * conteúdo: os módulos que ela recebe ({@code module_classes}) continuam na biblioteca e nas outras
+     * turmas; simulados, materiais, aulas ao vivo e eventos da agenda continuam no acervo e nas
+     * outras turmas a que estão ligados; o menu do aluno dela some com ela. As linhas de ligação
+     * ficam no banco, e é isso que deixa o engano ser desfeito por inteiro (restaurar a turma).
+     */
+    @Transactional
+    public TurmaRemovida removerTurma(Identidade ident, String referencia) {
+        ident.exigirOperador();
+        ident.exigirHumanoNoPortal("Excluir turma");
+        var t = resolverTurma(referencia);
+        var alunos = turmas.contarAlunos(t.getId());
+        if (alunos > 0) {
+            throw new RegraDeNegocio(("A turma %s tem %d %s. Só se exclui turma vazia: mova %s para outra turma"
+                    + " ou tire da turma em Alunos, e depois exclua.").formatted(t.getNome(), alunos,
+                    alunos == 1 ? "aluno" : "alunos", alunos == 1 ? "o aluno" : "cada aluno"));
+        }
+        var planos = turmas.planosAVendaCom(t.getId());
+        if (!planos.isEmpty()) {
+            throw new RegraDeNegocio(("A turma %s está à venda no plano %s: quem comprar entraria numa turma"
+                    + " que não existe. Tire a turma do plano ou desative o plano em Vendas, e depois exclua.")
+                    .formatted(t.getNome(), planos.stream().map(n -> "'" + n + "'").collect(joining(", "))));
+        }
+        t.remover(ident);
+        return new TurmaRemovida(t.getId(), t.getNome());
+    }
+
     private static String minusculo(Turma t) {
         return t.getNome().toLowerCase(Locale.ROOT);
     }
