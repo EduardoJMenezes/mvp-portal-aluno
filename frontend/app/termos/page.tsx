@@ -3,7 +3,7 @@ import { Moldura } from "@/components/Moldura";
 
 // Os termos que o aluno aceita na página de assinar. Mudou o texto, mude a versão aqui E em
 // VendasServico.TERMOS_VERSAO: cada pedido guarda a versão que o aluno aceitou.
-const VERSAO = "2026-11-15";
+const VERSAO = "2026-12-21";
 
 export const metadata = { title: "Termos de matrícula" };
 
@@ -25,10 +25,10 @@ export default function Termos() {
         </Secao>
 
         <Secao titulo="2. Valores e pagamento">
-          A matrícula é cobrada no início, à parte do curso. O curso pode ser pago à vista no Pix ou parcelado no
-          cartão de crédito, sem juros, nos valores mostrados na página no dia da matrícula. A partir de abril, o
-          valor do curso é proporcional aos meses que faltam até novembro. Os pagamentos são processados pelo Asaas:
-          os dados do cartão são digitados na página dele e não passam pela plataforma.
+          O curso pode ser pago de duas formas, sempre no Pix e nos valores mostrados na página no dia da matrícula:
+          à vista, com a matrícula já incluída, ou com a matrícula no início mais as mensalidades. A partir de abril,
+          o valor do curso é proporcional aos meses que faltam até novembro. O pagamento é combinado pelo WhatsApp do
+          curso e feito fora desta plataforma.
         </Secao>
 
         <Secao titulo="3. Material">
@@ -58,11 +58,12 @@ export default function Termos() {
 
         <Secao titulo="8. Seus dados">
           Usamos nome, e-mail, CPF, celular e endereço para a matrícula, a cobrança e a entrega do material. Eles são
-          compartilhados só com o processador de pagamento (Asaas) e com quem faz a entrega, conforme a Lei Geral de
-          Proteção de Dados. Para pedir acesso, correção ou exclusão dos seus dados, fale com [contato].
+          compartilhados só com quem processa o pagamento e com quem faz a entrega, conforme a Lei Geral de
+          Proteção de Dados. Para pedir acesso, correção ou exclusão dos seus dados, fale com o
+          WhatsApp do curso.
         </Secao>
 
-        <Secao titulo="9. Contato">[WhatsApp e e-mail de atendimento.]</Secao>
+        <Secao titulo="9. Contato">WhatsApp do curso: (81) 98933-8998.</Secao>
       </article>
     </Moldura>
   );
