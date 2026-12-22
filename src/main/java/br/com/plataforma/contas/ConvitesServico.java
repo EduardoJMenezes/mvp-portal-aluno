@@ -123,7 +123,7 @@ public class ConvitesServico {
 
     /** Conta nova, com a senha que o próprio aluno escolheu, já na turma do link. */
     @Transactional
-    public Usuario cadastrar(String token, String nome, String email, String senha, Instant agora) {
+    public Usuario cadastrar(String token, String nome, String email, String cpf, String senha, Instant agora) {
         var convite = aberto(token, agora);
         var limpo = nome == null ? "" : nome.strip();
         if (limpo.isEmpty()) {
@@ -137,6 +137,10 @@ public class ConvitesServico {
             throw new RegraDeNegocio("Já existe uma conta com este e-mail. Entre com a senha dela.");
         }
         var usuario = new Usuario(limpo, conta, "", Papel.ALUNO, false);
+        var problema = porCpf(usuario, Cpf.digitos(cpf));
+        if (problema != null) {
+            throw new RegraDeNegocio(problema);
+        }
         ContasServico.validarNovaSenha(senha, usuario);
         usuario.definirSenha(Senhas.hash(senha), false, agora);
         usuarios.save(usuario);
@@ -146,11 +150,37 @@ public class ConvitesServico {
 
     /** Quem já tem conta (e acabou de provar a senha) entra na turma do link. */
     @Transactional
-    public void entrarNaTurma(String token, Usuario usuario, Instant agora) {
+    public void entrarNaTurma(String token, Integer usuarioId, String cpf, Instant agora) {
+        var usuario = usuarios.findById(usuarioId).orElseThrow(() -> new NaoEncontrado("Esta conta não existe mais."));
         if (usuario.getPapel() != Papel.ALUNO) {
             throw new RegraDeNegocio("Esta conta é da equipe, não de um aluno.");
         }
+        var problema = porCpf(usuario, Cpf.digitos(cpf));
+        if (problema != null) {
+            throw new RegraDeNegocio(problema);
+        }
         entrar(usuario, aberto(token, agora));
+    }
+
+    /**
+     * Grava o CPF em quem ainda não tem, e devolve o que está errado (nulo: tudo certo). O CPF que já
+     * está na conta nunca é trocado: um diferente é outra pessoa, ou digitação errada.
+     */
+    private String porCpf(Usuario usuario, String cpf) {
+        if (cpf.isEmpty()) {
+            return "Falta o CPF.";
+        }
+        if (!Cpf.valido(cpf)) {
+            return "CPF inválido.";
+        }
+        if (usuario.getCpf() != null) {
+            return usuario.getCpf().equals(cpf) ? null : "A conta deste e-mail tem outro CPF.";
+        }
+        if (usuarios.findFirstByCpf(cpf).isPresent()) {
+            return "Este CPF já está em outra conta, com outro e-mail.";
+        }
+        usuario.setCpf(cpf);
+        return null;
     }
 
     private void entrar(Usuario usuario, Convite convite) {
@@ -181,7 +211,7 @@ public class ConvitesServico {
 
     // --- importar a lista ----------------------------------------------------
 
-    public record Linha(String nome, String email) {}
+    public record Linha(String nome, String email, String cpf) {}
 
     /** NOVO: conta criada. JA_TINHA_CONTA: só entrou na turma. JA_ESTAVA: nada a fazer. ERRO: ficou de fora. */
     public enum Situacao { NOVO, JA_TINHA_CONTA, JA_ESTAVA, ERRO }
@@ -220,25 +250,36 @@ public class ConvitesServico {
                 saida.add(new Importado(nome, conta, Situacao.ERRO, "E-mail repetido na lista.", null));
                 continue;
             }
-            saida.add(importar(nome, conta, turmas, senhaDeNinguem, agora));
+            var cpf = Cpf.digitos(linha.cpf());
+            if (!cpf.isEmpty() && !vistos.add(cpf)) {
+                saida.add(new Importado(nome, conta, Situacao.ERRO, "CPF repetido na lista.", null));
+                continue;
+            }
+            saida.add(importar(nome, conta, cpf, turmas, senhaDeNinguem, agora));
         }
         return saida;
     }
 
-    private Importado importar(String nome, String conta, List<Turma> turmas, String senhaDeNinguem, Instant agora) {
+    private Importado importar(String nome, String conta, String cpf, List<Turma> turmas, String senhaDeNinguem,
+            Instant agora) {
         var usuario = usuarios.findFirstByEmailIgnoreCase(conta).orElse(null);
         var novo = usuario == null;
+        if (nome.isEmpty()) {
+            return new Importado(nome, conta, Situacao.ERRO, "Falta o nome.", null);
+        }
+        if (nome.length() > NOME_MAXIMO) {
+            return new Importado(nome, conta, Situacao.ERRO, "Nome comprido demais.", null);
+        }
         if (novo) {
-            if (nome.isEmpty()) {
-                return new Importado(nome, conta, Situacao.ERRO, "Falta o nome.", null);
-            }
-            if (nome.length() > NOME_MAXIMO) {
-                return new Importado(nome, conta, Situacao.ERRO, "Nome comprido demais.", null);
-            }
-            usuario = usuarios.save(new Usuario(nome, conta, senhaDeNinguem, Papel.ALUNO, true));
+            usuario = new Usuario(nome, conta, senhaDeNinguem, Papel.ALUNO, true);
         } else if (usuario.getPapel() != Papel.ALUNO) {
             return new Importado(usuario.getNome(), conta, Situacao.ERRO, "É uma conta da equipe.", null);
         }
+        var problema = porCpf(usuario, cpf);
+        if (problema != null) {
+            return new Importado(nome, conta, Situacao.ERRO, problema, null);
+        }
+        usuarios.save(usuario);
         var entrou = false;
         for (var turma : turmas) {
             if (matriculas.findByUsuarioIdAndTurma(usuario.getId(), turma).isEmpty()) {

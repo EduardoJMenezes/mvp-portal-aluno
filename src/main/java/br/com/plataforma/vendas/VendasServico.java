@@ -7,6 +7,7 @@ import br.com.plataforma.comum.NaoEncontrado;
 import br.com.plataforma.comum.RegraDeNegocio;
 import br.com.plataforma.comum.Status;
 import br.com.plataforma.contas.ContasServico;
+import br.com.plataforma.contas.Cpf;
 import br.com.plataforma.contas.Senhas;
 import br.com.plataforma.contas.Usuario;
 import br.com.plataforma.estrutura.EstruturaServico;
@@ -427,7 +428,7 @@ public class VendasServico {
             throw new RegraDeNegocio("E-mail inválido.");
         }
         var cpf = d.cpf() == null ? "" : d.cpf().replaceAll("\\D", "");
-        if (!cpfValido(cpf)) {
+        if (!Cpf.valido(cpf)) {
             throw new RegraDeNegocio("CPF inválido.");
         }
         var celular = d.celular() == null ? "" : d.celular().replaceAll("\\D", "");
@@ -730,23 +731,6 @@ public class VendasServico {
     }
 
     // --- apoio ---------------------------------------------------------------
-
-    static boolean cpfValido(String cpf) {
-        if (cpf.length() != 11 || cpf.chars().distinct().count() == 1) {
-            return false;
-        }
-        for (var posicao = 9; posicao <= 10; posicao++) {
-            var soma = 0;
-            for (var i = 0; i < posicao; i++) {
-                soma += (cpf.charAt(i) - '0') * (posicao + 1 - i);
-            }
-            var digito = (soma * 10) % 11 % 10;
-            if (digito != cpf.charAt(posicao) - '0') {
-                return false;
-            }
-        }
-        return true;
-    }
 
     private static String novoToken() {
         var bytes = new byte[32];

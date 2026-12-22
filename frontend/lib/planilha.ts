@@ -1,15 +1,22 @@
-// A lista de alunos que a plataforma de pagamento exporta: .xlsx, .csv ou colada do Excel/Google
-// Planilhas. É lida aqui no navegador, sem biblioteca: só interessam nome, e-mail, telefone e o
-// status do pagamento, qualquer que seja o nome (ou a ordem) das colunas.
+// A lista de alunos: a planilha modelo (public/modelo-alunos.xlsx) ou a que a plataforma de
+// pagamento exporta, em .xlsx, .csv ou colada do Excel/Google Planilhas. É lida aqui no navegador,
+// sem biblioteca: só interessam nome, e-mail, CPF, telefone e o status do pagamento, qualquer que
+// seja o nome (ou a ordem) das colunas.
+
+import { cpfValido } from "@/lib/cpf";
 
 export type LinhaDaLista = {
   nome: string;
   email: string;
+  /** Só dígitos, como veio: pode faltar ou estar errado, e aí `problema` diz. */
+  cpf: string;
   telefone: string;
   /** O status do pagamento, como veio na planilha; vazio se ela não tem essa coluna. */
   status: string;
   /** O status diz que não está pago (reembolsado, pendente...): entra desmarcada na conferência. */
   naoPago: boolean;
+  /** O que falta para poder entrar; vazio quando a linha está completa. */
+  problema: string;
 };
 
 const limpo = (t: string) => t.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
@@ -126,6 +133,7 @@ export function interpretar(linhas: string[][]): LinhaDaLista[] {
   const cSobrenome = coluna(/^(sobrenome|last ?name)$/);
   const cFone = coluna(/whats|celular|telefone|phone|^fone|^tel/);
   const cDdd = coluna(/^ddd\b/);
+  const cCpf = coluna(/\bcpf\b/, /^(documento|document|doc)\b/);
   const cStatus = coluna(/^(status|situacao)/, /status/);
 
   return linhas.slice(primeiro).flatMap((l) => {
@@ -137,12 +145,21 @@ export function interpretar(linhas: string[][]): LinhaDaLista[] {
     const solto = l.find((c, i) => i !== achada && /\p{L}{2}/u.test(c) && !EMAIL.test(c)) ?? "";
     let nome = cNome >= 0 ? (l[cNome] ?? "") : cabecalho.length ? junto : solto || junto;
     if (cSobrenome >= 0 && l[cSobrenome]) nome = `${nome} ${l[cSobrenome]}`;
-    const fone = cFone >= 0 ? (l[cFone] ?? "") : cabecalho.length ? "" : (l.find((c, i) => i !== achada && c.replace(/\D/g, "").length >= 10 && !/\p{L}/u.test(c)) ?? "");
+    // Sem cabeçalho, o CPF é o que está pontuado como um ou o que passa na conta dos verificadores.
+    const iCpf = cCpf >= 0 ? cCpf : cabecalho.length ? -1 : [/^\d{3}\.\d{3}\.\d{3}-\d{2}$/, /^\d{11}$/].map((p) => l.findIndex((c) => p.test(c) && (c.includes("-") || cpfValido(c)))).find((i) => i >= 0) ?? -1;
+    // Guardada como número, a célula perde os zeros da frente.
+    const cru = (l[iCpf] ?? "").replace(/\D/g, "");
+    const cpf = cru.length >= 8 && cru.length < 11 ? cru.padStart(11, "0") : cru;
+    const fone = cFone >= 0 ? (l[cFone] ?? "") : cabecalho.length ? "" : (l.find((c, i) => i !== achada && i !== iCpf && c.replace(/\D/g, "").length >= 10 && !/\p{L}/u.test(c)) ?? "");
     const digitos = fone.replace(/\D/g, "");
     const status = cStatus >= 0 ? (l[cStatus] ?? "") : "";
+    nome = nome.replace(/\s+/g, " ").trim();
+    const falta = [!nome && "nome", !cpf && "CPF"].filter(Boolean).join(" e ");
     return [{
-      nome: nome.replace(/\s+/g, " ").trim(),
+      nome,
       email: email.toLowerCase(),
+      cpf,
+      problema: falta ? `Falta ${falta}` : !EMAIL.test(email) ? "E-mail inválido" : cpfValido(cpf) ? "" : "CPF inválido",
       telefone: cDdd >= 0 && digitos.length <= 9 && digitos ? (l[cDdd] ?? "").replace(/\D/g, "") + digitos : digitos,
       status,
       naoPago: NAO_PAGO.test(limpo(status)),

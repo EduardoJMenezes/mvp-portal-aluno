@@ -1137,7 +1137,7 @@ export const api = {
   // cadastro público: a credencial é o link
   turmaDoLink: (token: string) => pedir<{ turma: string }>(`/cadastro/${encodeURIComponent(token)}`),
   /** `entrou` falso: já existe conta com o e-mail, e falta a senha dela. */
-  cadastrarPeloLink: (token: string, dados: { nome: string; email: string; senha: string; ja_tenho_conta: boolean }) =>
+  cadastrarPeloLink: (token: string, dados: { nome: string; email: string; cpf: string; senha: string; ja_tenho_conta: boolean }) =>
     pedir<{ entrou: boolean }>(`/cadastro/${encodeURIComponent(token)}`, { method: "POST", json: dados }),
   donoDoAcesso: (token: string) => pedir<{ nome: string; email: string }>(`/cadastro/acesso/${encodeURIComponent(token)}`),
   criarSenhaPeloLink: (token: string, senha: string) =>
@@ -1293,12 +1293,11 @@ export const api = {
   /** Só a turma sem aluno sai; com aluno ou à venda num plano, o erro diz por quê. */
   removerTurma: (turma: number) => pedir<{ id: number; nome: string }>(`/admin/turmas/${turma}`, { method: "DELETE" }),
   alunosDaTurma: (turma: number) => pedir<{ turma_id: number; turma: string; alunos: Aluno[] }>(`/admin/turmas/${turma}/alunos`),
-  matricular: (turma: number, email: string, nome: string) =>
-    pedir<{ turma: string; aluno: Aluno; senha_temporaria: string | null }>(`/admin/turmas/${turma}/alunos`, { method: "POST", json: { email, nome } }),
-  /** Cria o aluno, com ou sem turma. A senha temporária vem só aqui. */
-  cadastrarAluno: (nome: string, email: string, turmas: number[]) =>
-    pedir<{ aluno: Aluno; senha_temporaria: string; turmas: string[] }>("/admin/alunos", { method: "POST", json: { nome, email, turmas } }),
-  importarAlunos: (alunos: { nome: string; email: string }[], turmas: number[]) =>
+  /** Põe na turma um aluno que já existe. */
+  matricular: (turma: number, email: string) =>
+    pedir<{ turma: string; aluno: Aluno }>(`/admin/turmas/${turma}/alunos`, { method: "POST", json: { email } }),
+  /** Cadastra um ou vários; quem já tem conta só entra na turma. */
+  importarAlunos: (alunos: { nome: string; email: string; cpf: string }[], turmas: number[]) =>
     pedir<AlunoImportado[]>("/admin/alunos/importacao", { method: "POST", json: { alunos, turmas } }),
   /** O link em que o aluno cria a própria senha. */
   linkDeAcesso: (aluno: number) => pedir<{ nome: string; email: string; token: string }>(`/admin/alunos/${aluno}/acesso`, { method: "POST" }),

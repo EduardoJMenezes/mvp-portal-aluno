@@ -261,7 +261,9 @@ Ensaio geral dos quatro fluxos do §21, contra o servidor no ar:
   [docs/MODELO-SIMULADO.md](docs/MODELO-SIMULADO.md).
 
 * **Em 2027 o pagamento é fora daqui.** O aluno entra por um link de cadastro da
-  turma ou pela importação da lista de quem pagou (`ConvitesServico`); o checkout
+  turma ou pela importação da
+  lista de quem pagou (`ConvitesServico`), sempre com nome, e-mail e CPF: conta de
+  aluno só nasce ali, inclusive no "Cadastrar aluno"; o checkout
   do Asaas (`vendas/`) continua no código, parado. Os links não ficam no banco:
   são assinados com o `JWT_SECRET`, então trocar o segredo mata todos os que já
   foram enviados. O link de acesso leva o hash da senha atual na assinatura e

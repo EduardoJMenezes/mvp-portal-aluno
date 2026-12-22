@@ -82,6 +82,7 @@ public class ConvitesPortal {
 
     /** {@code jaTenhoConta}: a senha é a da conta que existe, e o nome não é usado. */
     public record CadastroIn(@Size(max = 120) String nome, @NotBlank @Email @Size(max = 180) String email,
+            @NotBlank @Size(max = 20) String cpf,
             @NotBlank @Size(max = 200) String senha, boolean jaTenhoConta) {}
 
     /** Cadastra (ou confere a conta) e já deixa o aluno logado, dentro da turma. */
@@ -94,14 +95,14 @@ public class ConvitesPortal {
         if (d.jaTenhoConta()) {
             // Fora da transação da matrícula: a senha errada precisa ficar contada (trava de tentativas).
             var usuario = contas.entrar(d.email(), d.senha(), AutenticacaoPortal.ip(pedido), agora);
-            convites.entrarNaTurma(token, usuario, agora);
+            convites.entrarNaTurma(token, usuario.getId(), d.cpf(), agora);
             autenticacao.abrirSessao(resposta, usuario);
             return Map.of("entrou", true);
         }
         if (convites.temConta(d.email())) {
             return Map.of("entrou", false);
         }
-        var usuario = convites.cadastrar(token, d.nome(), d.email(), d.senha(), agora);
+        var usuario = convites.cadastrar(token, d.nome(), d.email(), d.cpf(), d.senha(), agora);
         autenticacao.abrirSessao(resposta, usuario);
         return Map.of("entrou", true);
     }

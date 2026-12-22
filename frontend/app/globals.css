@@ -146,6 +146,14 @@
     line-height: 1.4;
     color: var(--color-tinta);
   }
+  /* O Safari ignora o padding do select nativo, e ele ficava mais baixo que o campo ao lado. */
+  select.campo {
+    appearance: none;
+    padding-right: 2.25rem;
+    background: var(--color-papel)
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%2355647f' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E")
+      no-repeat right 0.75rem center;
+  }
   .campo:focus {
     outline: 2px solid var(--color-acento);
     outline-offset: 0;

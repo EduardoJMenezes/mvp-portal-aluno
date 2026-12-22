@@ -5,18 +5,17 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { AnaliseDoSimuladoParaOProfessor, AnaliseGeral } from "@/components/Analise";
 import { AssuntosEmDetalhe } from "@/components/AssuntosEmDetalhe";
-import { CadastrarAluno, TurmaDoAluno } from "@/components/CadastroDeAluno";
+import { CadastrarAluno, TurmaDoAluno, type Segredo } from "@/components/CadastroDeAluno";
 import { CursoDoAluno } from "@/components/CursoDoAluno";
 import { ImportarAlunos } from "@/components/ImportarAlunos";
 import { LinkDeAcesso, LinksDeCadastro } from "@/components/LinksDeCadastro";
-import { Matricular, type Segredo } from "@/components/Matricular";
 import { Menu } from "@/components/Menu";
 import { AssuntosAoLadoDosColegas, EvolucaoNosSimulados, NumerosDoPanorama } from "@/components/PanoramaDoAluno";
 import { OndeRevisar } from "@/components/Resultado";
 import { Anel } from "@/components/Resultado";
 import { Abas, Aviso, Botao, BotaoLink, Campo, Cartao, Estado, Etiqueta, LinkDeTitulo, Pagina, Progresso, SegredoUmaVez, TituloDeSecao, Vazio, useConfirmar } from "@/components/ui";
 import { api, useDados, type AlunoNaBusca } from "@/lib/api";
-import { dataCurta, emBrasilia, haQuantoTempo, plural } from "@/lib/formato";
+import { dia, emBrasilia, haQuantoTempo, paraCampoDataHora, plural } from "@/lib/formato";
 
 export default function PaginaDoDesempenho() {
   return (
@@ -47,7 +46,7 @@ function BuscaDeAlunos() {
   const turma = turmas.dados?.find((t) => t.id === turmaId);
   const [busca, setBusca] = useState("");
   const [segredo, setSegredo] = useState<Segredo | null>(null);
-  const [matriculando, setMatriculando] = useState(false);
+  const [aviso, setAviso] = useState("");
   const [cadastrando, setCadastrando] = useState(false);
   const [importando, setImportando] = useState(false);
   const [vendoLinks, setVendoLinks] = useState(false);
@@ -117,7 +116,6 @@ function BuscaDeAlunos() {
       acoes={
         <>
           {turma && <BotaoLink href={`/admin/turmas/desempenho/?turma=${turma.id}`}>Desempenho da turma</BotaoLink>}
-          {turma && <Botao onClick={() => setMatriculando(true)}>Adicionar à turma</Botao>}
           <Botao onClick={() => setVendoLinks(true)}>Link de cadastro</Botao>
           <Botao onClick={() => setImportando(true)}>Importar alunos</Botao>
           <Botao variante="primario" onClick={() => setCadastrando(true)}>Cadastrar aluno</Botao>
@@ -126,7 +124,7 @@ function BuscaDeAlunos() {
     >
       {dialogo}
       {importando && (
-        <ImportarAlunos turmas={turmas.dados ?? []} marcadas={turma ? [turma.id] : []} aoImportar={() => void alunos.recarregar()} aoFechar={() => setImportando(false)} />
+        <ImportarAlunos turmas={turmas.dados ?? []} marcadas={turma ? [turma.id] : []} aoImportar={() => { void alunos.recarregar(); void progresso.recarregar(); }} aoFechar={() => setImportando(false)} />
       )}
       {vendoLinks && (
         <LinksDeCadastro turmas={turmas.dados ?? []} turma={turma?.id} aoFechar={() => { setVendoLinks(false); void alunos.recarregar(); }} />
@@ -136,7 +134,12 @@ function BuscaDeAlunos() {
         <CadastrarAluno
           turmas={turmas.dados ?? []}
           marcadas={turma ? [turma.id] : []}
-          aoCadastrar={(r) => { setSegredo(r); void alunos.recarregar(); }}
+          aoCadastrar={(r) => {
+            setAviso(r.situacao === "NOVO" ? "" : r.situacao === "JA_ESTAVA" ? `${r.nome} já estava cadastrado. Nada mudou nas turmas.` : `${r.nome} já tinha conta e entrou na turma.`);
+            if (r.acesso) setAcesso({ nome: r.nome, email: r.email, token: r.acesso });
+            void alunos.recarregar();
+            void progresso.recarregar();
+          }}
           aoFechar={() => setCadastrando(false)}
         />
       )}
@@ -150,15 +153,13 @@ function BuscaDeAlunos() {
           aoFechar={() => setVinculo(null)}
         />
       )}
-      {matriculando && turma && (
-        <Matricular turma={turma.id} aoMatricular={(r) => { if (r) setSegredo(r); void alunos.recarregar(); }} aoFechar={() => setMatriculando(false)} />
-      )}
       {segredo && (
         <SegredoUmaVez titulo={segredo.titulo} valor={segredo.valor}>
           Passe para {segredo.para} por um canal seguro. Ela aparece só agora e o aluno troca no primeiro acesso.
         </SegredoUmaVez>
       )}
       {erro && <Aviso tom="erro">{erro}</Aviso>}
+      {aviso && <Aviso tom="sucesso">{aviso}</Aviso>}
       <div className="flex flex-wrap items-end gap-3">
         <Campo rotulo="Aluno" className="w-full max-w-md">
           {(id) => <input id={id} type="search" autoFocus value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Nome ou e-mail" className="campo" />}
@@ -185,7 +186,7 @@ function BuscaDeAlunos() {
             return termo ? (
               <Vazio titulo="Ninguém com esse nome">Confira a grafia, ou procure pelo e-mail.</Vazio>
             ) : turma ? (
-              <Vazio titulo="Nenhum aluno nesta turma">Cadastre um aluno novo ou use &quot;Adicionar à turma&quot; para quem já tem conta.</Vazio>
+              <Vazio titulo="Nenhum aluno nesta turma">Use &quot;Cadastrar aluno&quot;: serve para aluno novo e para quem já tem conta.</Vazio>
             ) : (
               <Vazio titulo="Ninguém sem turma">Todo aluno da plataforma está matriculado em alguma turma.</Vazio>
             );
@@ -212,7 +213,7 @@ function BuscaDeAlunos() {
                       <th scope="col" className="text-right">Simulados</th>
                       <th scope="col">Acesso</th>
                       <th scope="col">Análise geral</th>
-                      <th scope="col"><span className="sr-only">Ações</span></th>
+                      <th scope="col" className="sticky right-0 bg-papel"><span className="sr-only">Ações</span></th>
                     </tr>
                   </thead>
                   <tbody>
@@ -228,14 +229,15 @@ function BuscaDeAlunos() {
                             <NoCurso aluno={noCurso.get(a.id)} carregando={progresso.carregando} />
                           </td>
                         )}
-                        <td className="whitespace-nowrap text-suave">{dataCurta(a.cadastrado_em) || "—"}</td>
-                        {!turma && <td className="whitespace-nowrap text-suave">{a.ultima_atividade ? dataCurta(a.ultima_atividade) : "Nunca"}</td>}
+                        <td className="whitespace-nowrap text-suave">{dia(paraCampoDataHora(a.cadastrado_em))}</td>
+                        {!turma && <td className="whitespace-nowrap text-suave" title={a.ultima_atividade ? emBrasilia(a.ultima_atividade) : undefined}>{a.ultima_atividade ? haQuantoTempo(a.ultima_atividade) : "Nunca"}</td>}
                         <td className="text-right tabular-nums">{a.aulas_concluidas}</td>
                         <td className="text-right tabular-nums">{a.questoes_respondidas}</td>
                         <td className="text-right tabular-nums">{a.simulados_feitos}</td>
                         <td>{a.senha_temporaria ? <Etiqueta tom="atencao">Senha temporária</Etiqueta> : <Etiqueta tom="sucesso">Ativo</Etiqueta>}</td>
-                        <td>{a.analise_geral_em ? <Etiqueta tom="sucesso">Escrita em {dataCurta(a.analise_geral_em)}</Etiqueta> : <span className="text-suave">—</span>}</td>
-                        <td>
+                        <td>{a.analise_geral_em ? <Etiqueta tom="sucesso">{dia(paraCampoDataHora(a.analise_geral_em))}</Etiqueta> : <span className="text-suave">—</span>}</td>
+                        {/* Presa à direita: em tela estreita a tabela rola, e as ações não podem sumir. */}
+                        <td className="sticky right-0 bg-papel">
                           <div className="flex items-center justify-end gap-1">
                             <BotaoLink tamanho="mini" href={`/admin/alunos/?aluno=${a.id}`}>Acompanhar</BotaoLink>
                             <Menu

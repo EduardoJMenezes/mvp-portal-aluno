@@ -10,6 +10,8 @@ interface UsuarioRepositorio extends JpaRepository<Usuario, Integer> {
 
     Optional<Usuario> findFirstByEmailIgnoreCase(String email);
 
+    Optional<Usuario> findFirstByCpf(String cpf);
+
     List<Usuario> findByPapelOrderByNomeAsc(Papel papel);
 
     List<Usuario> findByEmailEndingWith(String sufixo);

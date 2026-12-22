@@ -6,6 +6,7 @@ import { CampoDeSenha } from "@/components/CampoDeSenha";
 import { Moldura } from "@/components/Moldura";
 import { Aviso, Botao, BotaoLink, Campo, Carregando, Formulario } from "@/components/ui";
 import { api, useDados } from "@/lib/api";
+import { cpfValido, mascaraCpf } from "@/lib/cpf";
 
 // O link que a equipe manda a quem pagou: /cadastro/?c=<token>. Um formulário só, e o aluno sai
 // dele já dentro da turma.
@@ -46,6 +47,7 @@ function Cadastro() {
 function Dados({ token, turma }: { token: string; turma: string }) {
   const [nome, setNome] = useState("");
   const [email, setEmail] = useState("");
+  const [cpf, setCpf] = useState("");
   const [senha, setSenha] = useState("");
   const [tenhoConta, setTenhoConta] = useState(false);
   const [avisoDeConta, setAvisoDeConta] = useState(false);
@@ -60,8 +62,9 @@ function Dados({ token, turma }: { token: string; turma: string }) {
 
   async function enviar() {
     setErro("");
+    if (!cpfValido(cpf.replace(/\D/g, ""))) return setErro("CPF inválido. Confira os números.");
     try {
-      const { entrou } = await api.cadastrarPeloLink(token, { nome: nome.trim(), email: email.trim(), senha, ja_tenho_conta: tenhoConta });
+      const { entrou } = await api.cadastrarPeloLink(token, { nome: nome.trim(), email: email.trim(), cpf, senha, ja_tenho_conta: tenhoConta });
       if (entrou) {
         // Recarrega de verdade: a sessão nova chega pelo cookie, e o portal lê quem entrou na abertura.
         window.location.assign("/");
@@ -92,6 +95,9 @@ function Dados({ token, turma }: { token: string; turma: string }) {
         )}
         <Campo rotulo="E-mail" dica={tenhoConta ? undefined : "É o seu login na plataforma."}>
           {(id) => <input id={id} type="email" inputMode="email" autoCapitalize="none" spellCheck={false} className="campo" autoComplete="email" required maxLength={180} value={email} onChange={(e) => setEmail(e.target.value)} />}
+        </Campo>
+        <Campo rotulo="CPF">
+          {(id) => <input id={id} inputMode="numeric" className="campo tabular-nums" autoComplete="off" required placeholder="000.000.000-00" value={cpf} onChange={(e) => setCpf(mascaraCpf(e.target.value))} />}
         </Campo>
         <CampoDeSenha key={String(tenhoConta)} valor={senha} aoMudar={setSenha} nova={!tenhoConta} />
         {erro && <Aviso tom="erro">{erro}</Aviso>}

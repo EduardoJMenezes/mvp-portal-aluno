@@ -33,9 +33,27 @@ class ConvitesTest extends BaseDoPortal {
         return mvc.perform(post(rota).contentType(APPLICATION_JSON).content(corpo));
     }
 
+    /** Um CPF válido e sempre o mesmo para cada e-mail. */
+    private static String cpfDe(String email) {
+        var base = "%09d".formatted(100_000_000 + Math.floorMod(email.toLowerCase().hashCode(), 800_000_000));
+        for (var d = 0; d < 100; d++) {
+            var cpf = base + "%02d".formatted(d);
+            if (br.com.plataforma.contas.Cpf.valido(cpf)) {
+                return cpf;
+            }
+        }
+        throw new IllegalStateException(base);
+    }
+
     private ResultActions cadastrar(String token, String nome, String email, String senha, boolean tenho) throws Exception {
+        return cadastrar(token, nome, email, cpfDe(email), senha, tenho);
+    }
+
+    private ResultActions cadastrar(String token, String nome, String email, String cpf, String senha, boolean tenho)
+            throws Exception {
         return publico("/api/cadastro/" + token, """
-                {"nome": "%s", "email": "%s", "senha": "%s", "ja_tenho_conta": %s}""".formatted(nome, email, senha, tenho));
+                {"nome": "%s", "email": "%s", "cpf": "%s", "senha": "%s", "ja_tenho_conta": %s}"""
+                .formatted(nome, email, cpf, senha, tenho));
     }
 
     private int matriculas(String email, int turma) {
@@ -106,12 +124,15 @@ class ConvitesTest extends BaseDoPortal {
     void importarCriaMatriculaEDizOQueHouveComCadaLinha() throws Exception {
         var lista = """
                 {"turmas": [10], "alunos": [
-                  {"nome": "Dani Souza", "email": " Dani@Teste.invalid "},
-                  {"nome": "Bruno", "email": "bruno@teste.invalid"},
+                  {"nome": "Dani Souza", "email": " Dani@Teste.invalid ", "cpf": "529.982.247-25"},
+                  {"nome": "Bruno", "email": "bruno@teste.invalid", "cpf": "11144477735"},
                   {"nome": "Dani de novo", "email": "dani@teste.invalid"},
                   {"nome": "Sem arroba", "email": "nada"},
                   {"nome": "", "email": "semnome@teste.invalid"},
-                  {"nome": "Ana", "email": "ana@teste.invalid"}]}""";
+                  {"nome": "Ana", "email": "ana@teste.invalid"},
+                  {"nome": "Sem CPF", "email": "semcpf@teste.invalid"},
+                  {"nome": "CPF errado", "email": "errado@teste.invalid", "cpf": "111.444.777-00"},
+                  {"nome": "Mesmo CPF", "email": "mesmo@teste.invalid", "cpf": "52998224725"}]}""";
         var r = post("/api/admin/alunos/importacao", lista, ADMIN)
                 .andExpect(jsonPath("$[0].situacao").value("NOVO"))
                 .andExpect(jsonPath("$[1].situacao").value("JA_ESTAVA"))
@@ -119,7 +140,10 @@ class ConvitesTest extends BaseDoPortal {
                 .andExpect(jsonPath("$[2].motivo").value("E-mail repetido na lista."))
                 .andExpect(jsonPath("$[3].motivo").value("E-mail inválido."))
                 .andExpect(jsonPath("$[4].motivo").value("Falta o nome."))
-                .andExpect(jsonPath("$[5].motivo").value("É uma conta da equipe."));
+                .andExpect(jsonPath("$[5].motivo").value("É uma conta da equipe."))
+                .andExpect(jsonPath("$[6].motivo").value("Falta o CPF."))
+                .andExpect(jsonPath("$[7].motivo").value("CPF inválido."))
+                .andExpect(jsonPath("$[8].motivo").value("CPF repetido na lista."));
         var acesso = ler(r, "$[0].acesso");
         assertThat(matriculas("dani@teste.invalid", 10)).isEqualTo(1);
 
@@ -150,5 +174,25 @@ class ConvitesTest extends BaseDoPortal {
         post("/api/admin/alunos/" + ALUNO + "/acesso", "{}", ALUNO).andExpect(status().isForbidden());
         post("/api/admin/convites", "{\"turma\": 10}", ALUNO).andExpect(status().isForbidden());
         post("/api/admin/alunos/importacao", "{\"alunos\": []}", ALUNO).andExpect(status().isForbidden());
+    }
+
+    /** O CPF é obrigatório, é de uma conta só, e o que já está gravado não é trocado por ninguém. */
+    @Test
+    void oCpfEObrigatorioEDeUmaContaSo() throws Exception {
+        var token = link("{\"turma\": 10}");
+        cadastrar(token, "Dani", "dani@teste.invalid", "", NOVA, false).andExpect(status().isUnprocessableContent());
+        cadastrar(token, "Dani", "dani@teste.invalid", "12345678900", NOVA, false).andExpect(status().isBadRequest());
+        cadastrar(token, "Dani", "dani@teste.invalid", "529.982.247-25", NOVA, false).andExpect(status().isOk());
+        assertThat(jdbc.queryForObject("SELECT cpf FROM users WHERE email = 'dani@teste.invalid'", String.class))
+                .isEqualTo("52998224725");
+        cadastrar(token, "Dani 2", "dani2@teste.invalid", "52998224725", NOVA, false).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value("Este CPF já está em outra conta, com outro e-mail."));
+
+        // Quem se cadastrou antes de o CPF ser pedido ganha o dele ao entrar por um link.
+        cadastrar(token, "", "bruno@teste.invalid", "11144477735", SENHA, true).andExpect(status().isOk());
+        assertThat(jdbc.queryForObject("SELECT cpf FROM users WHERE id = ?", String.class, ALUNO)).isEqualTo("11144477735");
+        post("/api/admin/alunos/importacao", """
+                {"alunos": [{"nome": "Bruno", "email": "bruno@teste.invalid", "cpf": "52998224725"}]}""", ADMIN)
+                .andExpect(jsonPath("$[0].motivo").value("A conta deste e-mail tem outro CPF."));
     }
 }

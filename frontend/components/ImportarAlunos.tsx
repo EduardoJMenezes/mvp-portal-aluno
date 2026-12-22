@@ -1,11 +1,12 @@
 "use client";
 
-import { FileSpreadsheet, MessageCircle } from "lucide-react";
+import { Download, FileSpreadsheet, MessageCircle } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { Modal, useSaida } from "@/components/Camadas";
 import { Aviso, Botao, BotaoLink, Campo, Etiqueta, type Tom } from "@/components/ui";
 import { api, type AlunoImportado, type Turma } from "@/lib/api";
 import { linkDeAcesso, mensagemDeAcesso } from "@/lib/convites";
+import { mascaraCpf } from "@/lib/cpf";
 import { plural } from "@/lib/formato";
 import { interpretar, lerArquivo, lerTexto, numeroDoWhatsApp, paraCsv } from "@/lib/planilha";
 
@@ -32,7 +33,8 @@ export function ImportarAlunos({ turmas, marcadas = [], aoImportar, aoFechar }: 
   const saida = useSaida(aoFechar);
 
   const lista = useMemo(() => interpretar(linhas), [linhas]);
-  const vao = lista.filter((_, i) => !fora.has(i));
+  const vao = lista.filter((a, i) => !a.problema && !fora.has(i));
+  const incompletas = lista.filter((a) => a.problema).length;
   const naoPagos = lista.filter((a) => a.naoPago).length;
   const telefones = useMemo(() => new Map(lista.map((a) => [a.email, numeroDoWhatsApp(a.telefone)])), [lista]);
 
@@ -41,7 +43,7 @@ export function ImportarAlunos({ turmas, marcadas = [], aoImportar, aoFechar }: 
     setLinhas(novas);
     setArquivo(deOnde);
     setFora(new Set(lidas.flatMap((a, i) => (a.naoPago ? [i] : []))));
-    setErro(lidas.length || !novas.length ? "" : "Não achei nenhum e-mail nesta lista. Ela precisa ter o nome e o e-mail de cada aluno.");
+    setErro(lidas.length || !novas.length ? "" : "Não achei nenhum e-mail nesta lista. Ela precisa ter nome, e-mail e CPF de cada aluno.");
   }
 
   async function abrir(f?: File) {
@@ -59,7 +61,7 @@ export function ImportarAlunos({ turmas, marcadas = [], aoImportar, aoFechar }: 
     setSalvando(true);
     setErro("");
     try {
-      setResultado(await api.importarAlunos(vao.map(({ nome, email }) => ({ nome, email })), escolhidas));
+      setResultado(await api.importarAlunos(vao.map(({ nome, email, cpf }) => ({ nome, email, cpf })), escolhidas));
       aoImportar();
     } catch (ex) {
       setErro((ex as Error).message);
@@ -91,7 +93,7 @@ export function ImportarAlunos({ turmas, marcadas = [], aoImportar, aoFechar }: 
       fechaClicandoFora={false}
       tamanho="grande"
       titulo={resultado ? "Lista importada" : "Importar alunos"}
-      legenda={resultado ? "Mande a cada um o link dele: por ele o aluno cria a própria senha e já entra." : "Traga a planilha da plataforma de pagamento. Importar de novo a mesma lista não duplica ninguém."}
+      legenda={resultado ? "Mande a cada um o link dele: por ele o aluno cria a própria senha e já entra." : "Preencha a planilha modelo, ou traga a da plataforma de pagamento. Nome, e-mail e CPF são obrigatórios. Importar de novo a mesma lista não duplica ninguém."}
       rodape={
         <div className="flex flex-wrap justify-end gap-2">
           {resultado ? (
@@ -156,12 +158,15 @@ export function ImportarAlunos({ turmas, marcadas = [], aoImportar, aoFechar }: 
             <Botao variante="secundario" onClick={() => entrada.current?.click()}>
               <FileSpreadsheet aria-hidden="true" className="size-4" /> {arquivo ? "Trocar planilha" : "Escolher planilha"}
             </Botao>
-            <span className="text-[13px] text-suave">{arquivo || "Excel (.xlsx) ou CSV, com nome e e-mail"}</span>
+            <a href="/modelo-alunos.xlsx" download="modelo-alunos.xlsx" className="inline-flex items-center gap-1.5 text-[15px] font-medium text-acento hover:underline">
+              <Download aria-hidden="true" className="size-4" /> Baixar planilha modelo
+            </a>
+            {arquivo && <span className="text-[13px] text-suave">{arquivo}</span>}
           </div>
           {!arquivo && (
-            <Campo rotulo="Ou cole a lista" dica="Um aluno por linha. Dá para copiar direto do Excel ou do Google Planilhas.">
+            <Campo rotulo="Ou cole a lista" dica="Um aluno por linha, com nome, e-mail e CPF. Dá para copiar direto do Excel ou do Google Planilhas.">
               {(id) => (
-                <textarea id={id} rows={5} className="campo font-mono text-sm" value={colado} placeholder={"Maria Silva, maria@email.com\nJoão Souza, joao@email.com"}
+                <textarea id={id} rows={5} className="campo font-mono text-sm" value={colado} placeholder={"Maria Silva, maria@email.com, 000.000.000-00\nJoão Souza, joao@email.com, 000.000.000-00"}
                   onChange={(e) => { setColado(e.target.value); trazer(lerTexto(e.target.value), ""); }} />
               )}
             </Campo>
@@ -187,16 +192,18 @@ export function ImportarAlunos({ turmas, marcadas = [], aoImportar, aoFechar }: 
             <section className="flex flex-col gap-2">
               <h3 className="font-sans text-sm font-semibold text-tinta">Confira: {vao.length} de {plural(lista.length, "aluno")}</h3>
               {naoPagos > 0 && <Aviso tom="atencao">{plural(naoPagos, "linha está", "linhas estão")} com pagamento não concluído ou devolvido e {naoPagos === 1 ? "veio desmarcada" : "vieram desmarcadas"}.</Aviso>}
+              {incompletas > 0 && <Aviso tom="atencao">{plural(incompletas, "linha não entra", "linhas não entram")} porque {incompletas === 1 ? "tem" : "têm"} dado faltando ou errado. Corrija na planilha e escolha de novo.</Aviso>}
               <ul className="max-h-72 divide-y divide-borda overflow-y-auto rounded-campo border border-borda">
                 {lista.map((a, i) => (
                   <li key={i}>
-                    <label className="flex cursor-pointer items-center gap-3 px-3 py-2">
-                      <input type="checkbox" className="size-4 shrink-0 accent-acento" checked={!fora.has(i)}
+                    <label className={`flex items-center ${a.problema ? "" : "cursor-pointer"} gap-3 px-3 py-2`}>
+                      <input type="checkbox" className="size-4 shrink-0 accent-acento" checked={!a.problema && !fora.has(i)} disabled={!!a.problema}
                         onChange={(e) => setFora((atual) => { const n = new Set(atual); if (e.target.checked) n.delete(i); else n.add(i); return n; })} />
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate text-[15px] text-tinta">{a.nome || <span className="text-erro">Falta o nome</span>}</span>
-                        <span className="block truncate text-[13px] text-suave">{a.email}</span>
+                        <span className="block truncate text-[15px] text-tinta">{a.nome || "Sem nome"}</span>
+                        <span className="block truncate text-[13px] text-suave">{a.email}{a.cpf && ` · ${mascaraCpf(a.cpf)}`}</span>
                       </span>
+                      {a.problema && <Etiqueta tom="erro">{a.problema}</Etiqueta>}
                       {a.status && <Etiqueta tom={a.naoPago ? "atencao" : "neutro"}>{a.status}</Etiqueta>}
                     </label>
                   </li>

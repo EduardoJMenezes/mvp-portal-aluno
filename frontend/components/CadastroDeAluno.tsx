@@ -3,12 +3,16 @@
 import { useId, useState, type FormEvent } from "react";
 import { Modal, useSaida } from "@/components/Camadas";
 import { Aviso, Botao, Campo } from "@/components/ui";
-import { api, type Turma } from "@/lib/api";
-import type { Segredo } from "./Matricular";
+import { api, type AlunoImportado, type Turma } from "@/lib/api";
+import { cpfValido, mascaraCpf } from "@/lib/cpf";
 
-// O aluno existe sem turma: aqui ele nasce, e as turmas são opcionais. Pôr numa turma depois é
-// outra ação ("Adicionar a uma turma"), na linha dele.
+/** A senha gerada de novo, que aparece uma vez. */
+export type Segredo = { titulo: string; valor: string; para: string };
 
+/**
+ * O único cadastro de aluno da equipe: serve para conta nova e para quem já tem conta (que só entra
+ * na turma). A turma é opcional. Quem ainda não tem senha sai daqui com o link de acesso dele.
+ */
 export function CadastrarAluno({
   turmas,
   marcadas = [],
@@ -18,11 +22,12 @@ export function CadastrarAluno({
   turmas: Turma[];
   /** As turmas que já vêm marcadas: a do filtro, quando há. */
   marcadas?: number[];
-  aoCadastrar: (segredo: Segredo) => void;
+  aoCadastrar: (aluno: AlunoImportado) => void;
   aoFechar: () => void;
 }) {
   const [nome, setNome] = useState("");
   const [email, setEmail] = useState("");
+  const [cpf, setCpf] = useState("");
   const [escolhidas, setEscolhidas] = useState<number[]>(marcadas);
   const [erro, setErro] = useState("");
   const [salvando, setSalvando] = useState(false);
@@ -31,11 +36,13 @@ export function CadastrarAluno({
 
   async function enviar(e: FormEvent) {
     e.preventDefault();
+    if (!cpfValido(cpf.replace(/\D/g, ""))) return setErro("CPF inválido. Confira os números.");
     setSalvando(true);
     setErro("");
     try {
-      const r = await api.cadastrarAluno(nome.trim(), email.trim(), escolhidas);
-      aoCadastrar({ titulo: `Conta criada para ${r.aluno.nome}`, valor: r.senha_temporaria, para: r.aluno.email });
+      const [r] = await api.importarAlunos([{ nome: nome.trim(), email: email.trim(), cpf }], escolhidas);
+      if (r.situacao === "ERRO") return setErro(r.motivo ?? "Não foi possível cadastrar.");
+      aoCadastrar(r);
       saida.fechar();
     } catch (ex) {
       setErro((ex as Error).message);
@@ -51,11 +58,11 @@ export function CadastrarAluno({
       fechaClicandoFora={false}
       tamanho="medio"
       titulo="Cadastrar aluno"
-      legenda="A conta nasce com uma senha temporária, que aparece uma vez. Turma é opcional: dá para pôr depois."
+      legenda="Se ele já tem conta com este e-mail, só entra na turma marcada."
       rodape={
         <div className="flex flex-wrap justify-end gap-2">
           <Botao onClick={saida.fechar} disabled={salvando}>Cancelar</Botao>
-          <Botao type="submit" form={idDoFormulario} variante="primario" disabled={!email.trim() || !nome.trim()} ocupado={salvando}>
+          <Botao type="submit" form={idDoFormulario} variante="primario" disabled={!email.trim() || !nome.trim() || !cpf} ocupado={salvando}>
             {salvando ? "Cadastrando…" : "Cadastrar"}
           </Botao>
         </div>
@@ -63,8 +70,9 @@ export function CadastrarAluno({
     >
       <form id={idDoFormulario} onSubmit={enviar} className="flex flex-col gap-4">
         <div className="grid gap-4 sm:grid-cols-2" data-foco-inicial>
-          <Campo rotulo="Nome">{(id) => <input id={id} required maxLength={120} value={nome} onChange={(e) => setNome(e.target.value)} className="campo" autoComplete="off" />}</Campo>
+          <Campo rotulo="Nome completo" className="sm:col-span-2">{(id) => <input id={id} required maxLength={120} value={nome} onChange={(e) => setNome(e.target.value)} className="campo" autoComplete="off" />}</Campo>
           <Campo rotulo="E-mail">{(id) => <input id={id} type="email" required value={email} onChange={(e) => setEmail(e.target.value)} className="campo" autoComplete="off" />}</Campo>
+          <Campo rotulo="CPF">{(id) => <input id={id} inputMode="numeric" required placeholder="000.000.000-00" value={cpf} onChange={(e) => setCpf(mascaraCpf(e.target.value))} className="campo tabular-nums" autoComplete="off" />}</Campo>
         </div>
         {turmas.length > 0 && (
           <fieldset className="flex flex-col gap-2">
@@ -88,10 +96,6 @@ export function CadastrarAluno({
   );
 }
 
-/**
- * Pôr um aluno que já existe numa turma, ou tirar de uma em que ele está. A matrícula é o vínculo
- * entre os dois, e se faz dos dois lados: daqui, da linha do aluno.
- */
 /**
  * O vínculo aluno-turma, pela linha do aluno: pôr numa turma, tirar de uma, ou mudar de uma para
  * outra num passo só (sem o aluno ficar no meio do caminho sem turma). `de`: a turma de onde
@@ -127,7 +131,7 @@ export function TurmaDoAluno({
     setSalvando(true);
     setErro("");
     try {
-      if (modo === "adicionar") await api.matricular(turma, aluno.email, aluno.nome);
+      if (modo === "adicionar") await api.matricular(turma, aluno.email);
       else if (modo === "tirar") await api.desmatricular(turma, aluno.id);
       else if (origem != null) await api.mudarDeTurma(origem, aluno.id, turma);
       aoTerminar();

@@ -5,6 +5,7 @@ import { Suspense, useState, type FormEvent, type ReactNode } from "react";
 import { Moldura } from "@/components/Moldura";
 import { Aviso, Botao, Carregando } from "@/components/ui";
 import { api, useDados, type PlanoPublico } from "@/lib/api";
+import { mascaraCpf } from "@/lib/cpf";
 import { dataCurta, dia, plural, reais } from "@/lib/formato";
 
 // O link divulgado é /assinar/<plano>; o backend redireciona para cá com ?plano=.
@@ -67,15 +68,6 @@ function precoPorExtenso(p: PlanoPublico): { valor: string; detalhe: string } {
       detalhe: `à vista no Pix ou em até ${p.parcelas_max}x de ${reais(Math.ceil(p.preco_centavos / p.parcelas_max))} no cartão`,
     };
   return { valor: reais(p.preco_centavos), detalhe: "à vista, no Pix ou no cartão" };
-}
-
-/** 52998224725 → 529.982.247-25, enquanto digita. */
-function mascaraCpf(texto: string): string {
-  const d = texto.replace(/\D/g, "").slice(0, 11);
-  return d
-    .replace(/^(\d{3})(\d)/, "$1.$2")
-    .replace(/^(\d{3})\.(\d{3})(\d)/, "$1.$2.$3")
-    .replace(/\.(\d{3})(\d)/, ".$1-$2");
 }
 
 function mascaraCep(texto: string): string {

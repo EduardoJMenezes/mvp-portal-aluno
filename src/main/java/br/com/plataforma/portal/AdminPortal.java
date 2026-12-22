@@ -158,7 +158,7 @@ public class AdminPortal {
 
     // --- alunos e matrículas -------------------------------------------------
 
-    public record MatriculaIn(@NotBlank @Email String email, @Size(max = 120) String nome) {}
+    public record MatriculaIn(@NotBlank @Email String email) {}
 
     @GetMapping("/turmas/{turma}/alunos")
     @Transactional(readOnly = true)
@@ -167,24 +167,12 @@ public class AdminPortal {
         return contas.alunosDaTurma(ident, catalogo.resolverTurma(turma));
     }
 
-    /** Matricula; se o e-mail não tem conta, cria com senha temporária (mostrada uma vez). */
+    /** Põe na turma um aluno que já existe. Criar conta é de {@link ConvitesPortal}. */
     @PostMapping("/turmas/{turma}/alunos")
     @Transactional
     public ContasServico.Matriculado matricular(@AuthenticationPrincipal Identidade ident,
             @PathVariable String turma, @Valid @RequestBody MatriculaIn dados) {
-        return contas.matricular(ident, catalogo.resolverTurma(turma), dados.nome(), dados.email());
-    }
-
-    public record AlunoIn(@NotBlank @Email String email, @NotBlank @Size(max = 120) String nome, List<Integer> turmas) {}
-
-    /** Cria o aluno, com ou sem turma. A senha temporária aparece uma vez, nesta resposta. */
-    @PostMapping("/alunos")
-    @Transactional
-    public ContasServico.AlunoCadastrado cadastrarAluno(@AuthenticationPrincipal Identidade ident,
-            @Valid @RequestBody AlunoIn dados) {
-        var turmas = dados.turmas() == null ? List.<br.com.plataforma.catalogo.Turma>of()
-                : dados.turmas().stream().map(t -> catalogo.resolverTurma(String.valueOf(t))).toList();
-        return contas.cadastrarAluno(ident, dados.nome(), dados.email(), turmas);
+        return contas.matricular(ident, catalogo.resolverTurma(turma), dados.email());
     }
 
     @DeleteMapping("/turmas/{turma}/alunos/{aluno}")

@@ -38,6 +38,9 @@ public class Usuario {
     @Column(nullable = false)
     private Papel papel;
 
+    /** Só dígitos. Vazio em quem é da equipe e em quem se cadastrou antes de ele ser pedido. */
+    private String cpf;
+
     /**
      * Senha que outra pessoa definiu (o professor cadastrando ou redefinindo): até o dono trocar,
      * a sessão só serve para trocar a senha.
@@ -72,6 +75,14 @@ public class Usuario {
 
     public String getEmail() {
         return email;
+    }
+
+    public String getCpf() {
+        return cpf;
+    }
+
+    void setCpf(String cpf) {
+        this.cpf = cpf;
     }
 
     public Papel getPapel() {
