@@ -792,6 +792,28 @@ export type Traco =
 export type PaginaAnotada = { v: number; tracos: Traco[] };
 export type Anotacoes = { material_id: number; paginas: Record<string, PaginaAnotada> };
 
+/** O link de cadastro de uma turma. `aberto` falso: venceu ou bateu no limite. */
+export type LinkDaTurma = {
+  id: number;
+  turma_id: number;
+  turma: string;
+  token: string;
+  aberto: boolean;
+  usos: number;
+  limite: number | null;
+  expira_em: string | null;
+  criado_em: string;
+  entraram: { nome: string; email: string }[];
+};
+/** `acesso`: o token do link em que o aluno cria a senha; nulo para quem já tem a dele. */
+export type AlunoImportado = {
+  nome: string;
+  email: string;
+  situacao: "NOVO" | "JA_TINHA_CONTA" | "JA_ESTAVA" | "ERRO";
+  motivo: string | null;
+  acesso: string | null;
+};
+
 export type Aluno = { id: number; nome: string; email: string; senha_temporaria: boolean; criado_em: string | null };
 
 export type TokenMcp = { id: number; nome: string; criado_em: string | null; ultimo_uso_em: string | null; revogado: boolean };
@@ -1112,6 +1134,15 @@ export const api = {
   criarSenhaDoPedido: (token: string, senha: string) =>
     pedir<{ entrou: boolean }>(`/vendas/pedidos/${encodeURIComponent(token)}/senha`, { method: "POST", json: { senha } }),
 
+  // cadastro público: a credencial é o link
+  turmaDoLink: (token: string) => pedir<{ turma: string }>(`/cadastro/${encodeURIComponent(token)}`),
+  /** `entrou` falso: já existe conta com o e-mail, e falta a senha dela. */
+  cadastrarPeloLink: (token: string, dados: { nome: string; email: string; senha: string; ja_tenho_conta: boolean }) =>
+    pedir<{ entrou: boolean }>(`/cadastro/${encodeURIComponent(token)}`, { method: "POST", json: dados }),
+  donoDoAcesso: (token: string) => pedir<{ nome: string; email: string }>(`/cadastro/acesso/${encodeURIComponent(token)}`),
+  criarSenhaPeloLink: (token: string, senha: string) =>
+    pedir<{ entrou: boolean }>(`/cadastro/acesso/${encodeURIComponent(token)}`, { method: "POST", json: { senha } }),
+
   saude: () => pedir<{ ok: boolean; banco: string; vimeo: string; mcp: string | null; mcp_oauth: "github" | "token-bearer"; modo_demo: boolean }>("/saude"),
 
   // sessão
@@ -1267,6 +1298,14 @@ export const api = {
   /** Cria o aluno, com ou sem turma. A senha temporária vem só aqui. */
   cadastrarAluno: (nome: string, email: string, turmas: number[]) =>
     pedir<{ aluno: Aluno; senha_temporaria: string; turmas: string[] }>("/admin/alunos", { method: "POST", json: { nome, email, turmas } }),
+  importarAlunos: (alunos: { nome: string; email: string }[], turmas: number[]) =>
+    pedir<AlunoImportado[]>("/admin/alunos/importacao", { method: "POST", json: { alunos, turmas } }),
+  /** O link em que o aluno cria a própria senha. */
+  linkDeAcesso: (aluno: number) => pedir<{ nome: string; email: string; token: string }>(`/admin/alunos/${aluno}/acesso`, { method: "POST" }),
+  linksDeCadastro: () => pedir<LinkDaTurma[]>("/admin/convites"),
+  criarLinkDeCadastro: (dados: { turma: number; dias: number | null; limite: number | null }) =>
+    pedir<LinkDaTurma>("/admin/convites", { method: "POST", json: dados }),
+  encerrarLinkDeCadastro: (id: number) => pedir<{ encerrado: boolean }>(`/admin/convites/${id}`, { method: "DELETE" }),
   desmatricular: (turma: number, aluno: number) => pedir<{ removido: boolean }>(`/admin/turmas/${turma}/alunos/${aluno}`, { method: "DELETE" }),
   /** Tira de uma turma e põe noutra, num passo só. */
   mudarDeTurma: (de: number, aluno: number, para: number) =>

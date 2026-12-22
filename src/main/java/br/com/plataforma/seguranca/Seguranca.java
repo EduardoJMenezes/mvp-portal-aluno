@@ -75,7 +75,7 @@ class Seguranca {
                 .authorizeHttpRequests(a -> a
                         .requestMatchers("/api/login", "/api/logout", "/api/sessao/config", "/api/demo/entrar",
                                 "/api/saude", "/api/importacoes/**", "/api/zoom/webhook", "/api/asaas/webhook",
-                                "/api/vendas/**").permitAll()
+                                "/api/vendas/**", "/api/cadastro/**").permitAll()
                         .requestMatchers(org.springframework.http.HttpMethod.OPTIONS, "/api/**").permitAll()
                         // A segunda tranca da área do professor: quem decide é o casador de rotas do
                         // próprio Spring, o mesmo que escolhe o handler — sem comparar texto de URL.

@@ -26,4 +26,8 @@ interface MatriculaRepositorio extends JpaRepository<Matricula, Integer> {
     @Query("select u from Usuario u, Matricula m"
             + " where m.usuarioId = u.id and m.turma = :turma order by u.nome")
     List<Usuario> alunosDa(Turma turma);
+
+    @Query("select u from Usuario u, Matricula m"
+            + " where m.usuarioId = u.id and m.conviteId = :conviteId order by m.id desc")
+    List<Usuario> alunosDoConvite(Integer conviteId);
 }

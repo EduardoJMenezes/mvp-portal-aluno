@@ -31,7 +31,17 @@ public class Matricula {
     @Column(name = "pedido_id")
     private Integer pedidoId;
 
+    /** O link de cadastro por onde o aluno entrou; vazio nas outras matrículas. */
+    @Column(name = "convite_id")
+    private Integer conviteId;
+
     protected Matricula() {}
+
+    static Matricula peloConvite(Integer usuarioId, Turma turma, Integer conviteId) {
+        var m = new Matricula(usuarioId, turma);
+        m.conviteId = conviteId;
+        return m;
+    }
 
     Matricula(Integer usuarioId, Turma turma) {
         this(usuarioId, turma, null);

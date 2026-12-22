@@ -1,12 +1,14 @@
 "use client";
 
-import { ArrowRightLeft, KeyRound, UserMinus, UserPlus } from "lucide-react";
+import { ArrowRightLeft, KeyRound, Link2, UserMinus, UserPlus } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { AnaliseDoSimuladoParaOProfessor, AnaliseGeral } from "@/components/Analise";
 import { AssuntosEmDetalhe } from "@/components/AssuntosEmDetalhe";
 import { CadastrarAluno, TurmaDoAluno } from "@/components/CadastroDeAluno";
 import { CursoDoAluno } from "@/components/CursoDoAluno";
+import { ImportarAlunos } from "@/components/ImportarAlunos";
+import { LinkDeAcesso, LinksDeCadastro } from "@/components/LinksDeCadastro";
 import { Matricular, type Segredo } from "@/components/Matricular";
 import { Menu } from "@/components/Menu";
 import { AssuntosAoLadoDosColegas, EvolucaoNosSimulados, NumerosDoPanorama } from "@/components/PanoramaDoAluno";
@@ -47,6 +49,9 @@ function BuscaDeAlunos() {
   const [segredo, setSegredo] = useState<Segredo | null>(null);
   const [matriculando, setMatriculando] = useState(false);
   const [cadastrando, setCadastrando] = useState(false);
+  const [importando, setImportando] = useState(false);
+  const [vendoLinks, setVendoLinks] = useState(false);
+  const [acesso, setAcesso] = useState<{ nome: string; email: string; token: string } | null>(null);
   // Pôr ou tirar um aluno de uma turma, pela linha dele: a matrícula é um vínculo à parte.
   const [vinculo, setVinculo] = useState<{ modo: "adicionar" | "tirar" | "mudar"; aluno: AlunoNaBusca; de?: number } | null>(null);
   const [erro, setErro] = useState("");
@@ -56,6 +61,15 @@ function BuscaDeAlunos() {
   const naTurma = (a: AlunoNaBusca) => (filtro === SEM_TURMA ? !a.turmas.length : turma ? a.turmas.includes(turma.nome) : !turmaId);
   const naBusca = (a: AlunoNaBusca) => !termo || semAcento(a.nome).includes(termo) || semAcento(a.email).includes(termo);
   const escolher = (valor: string) => router.replace(valor ? `/admin/alunos/?turma=${valor}` : "/admin/alunos/", { scroll: false });
+
+  async function gerarAcesso(aluno: AlunoNaBusca) {
+    setErro("");
+    try {
+      setAcesso(await api.linkDeAcesso(aluno.id));
+    } catch (ex) {
+      setErro((ex as Error).message);
+    }
+  }
 
   async function redefinir(aluno: AlunoNaBusca) {
     const sim = await confirmar({
@@ -104,11 +118,20 @@ function BuscaDeAlunos() {
         <>
           {turma && <BotaoLink href={`/admin/turmas/desempenho/?turma=${turma.id}`}>Desempenho da turma</BotaoLink>}
           {turma && <Botao onClick={() => setMatriculando(true)}>Adicionar à turma</Botao>}
+          <Botao onClick={() => setVendoLinks(true)}>Link de cadastro</Botao>
+          <Botao onClick={() => setImportando(true)}>Importar alunos</Botao>
           <Botao variante="primario" onClick={() => setCadastrando(true)}>Cadastrar aluno</Botao>
         </>
       }
     >
       {dialogo}
+      {importando && (
+        <ImportarAlunos turmas={turmas.dados ?? []} marcadas={turma ? [turma.id] : []} aoImportar={() => void alunos.recarregar()} aoFechar={() => setImportando(false)} />
+      )}
+      {vendoLinks && (
+        <LinksDeCadastro turmas={turmas.dados ?? []} turma={turma?.id} aoFechar={() => { setVendoLinks(false); void alunos.recarregar(); }} />
+      )}
+      {acesso && <LinkDeAcesso acesso={acesso} aoFechar={() => setAcesso(null)} />}
       {cadastrando && (
         <CadastrarAluno
           turmas={turmas.dados ?? []}
@@ -218,6 +241,7 @@ function BuscaDeAlunos() {
                             <Menu
                               rotulo={`Mais ações de ${a.nome}`}
                               itens={[
+                                { rotulo: "Link de acesso", icone: Link2, aoEscolher: () => void gerarAcesso(a) },
                                 { rotulo: "Gerar nova senha", icone: KeyRound, aoEscolher: () => void redefinir(a) },
                                 "divisor" as const,
                                 { rotulo: "Adicionar a uma turma", icone: UserPlus, aoEscolher: () => setVinculo({ modo: "adicionar", aluno: a }) },

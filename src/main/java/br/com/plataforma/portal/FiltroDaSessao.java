@@ -67,6 +67,8 @@ public class FiltroDaSessao extends OncePerRequestFilter {
         // O link de envio é a própria credencial: a página abre sem sessão (EnvioProxy).
         return !caminho.startsWith("/api/") || PUBLICAS.contains(caminho) || caminho.startsWith("/api/importacoes/")
                 || caminho.startsWith("/api/vendas/")
+                // o link de cadastro e o de acesso também são a própria credencial (ConvitesPortal)
+                || caminho.startsWith("/api/cadastro/")
                 || "OPTIONS".equalsIgnoreCase(pedido.getMethod());
     }
 

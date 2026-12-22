@@ -260,6 +260,13 @@ Ensaio geral dos quatro fluxos do §21, contra o servidor no ar:
   recusa é o backend. Ver
   [docs/MODELO-SIMULADO.md](docs/MODELO-SIMULADO.md).
 
+* **Em 2027 o pagamento é fora daqui.** O aluno entra por um link de cadastro da
+  turma ou pela importação da lista de quem pagou (`ConvitesServico`); o checkout
+  do Asaas (`vendas/`) continua no código, parado. Os links não ficam no banco:
+  são assinados com o `JWT_SECRET`, então trocar o segredo mata todos os que já
+  foram enviados. O link de acesso leva o hash da senha atual na assinatura e
+  por isso serve uma vez só.
+
 ## Nunca
 
 * Commitar `.env` — ele carrega o token do Vimeo e o segredo do JWT.
