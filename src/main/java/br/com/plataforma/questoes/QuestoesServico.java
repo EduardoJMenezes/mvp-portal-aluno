@@ -64,12 +64,15 @@ public class QuestoesServico {
     /**
      * {@code aulas}: as linhas de aula em que a questão está ("K01 › Questões da apostila › Q04").
      * Lá o aluno vê o gabarito ao responder — quem monta uma prova com ela precisa saber.
+     *
+     * <p>Na {@code somatoria}, as alternativas vêm pelo valor do item ("01", "02", "04"…) e o
+     * gabarito é a soma ("15").
      */
     public record QuestaoDescrita(
-            Integer questaoId, String enunciado, Map<Letra, String> alternativas,
+            Integer questaoId, String enunciado, boolean somatoria, Map<String, String> alternativas,
             Dificuldade dificuldade, Status status, List<Etiqueta> assuntos,
             List<Etiqueta> classificacao, boolean imagemPendente, Integer videoResolucaoId,
-            Letra gabarito, List<String> aulas) {}
+            String gabarito, List<String> aulas) {}
 
     public record FiguraNaQuestao(Integer figuraId, String parte) {}
 
@@ -78,12 +81,12 @@ public class QuestoesServico {
     public record SimuladoDaQuestao(Integer simuladoId, String titulo, Situacao situacao) {}
 
     public record QuestaoDetalhada(
-            Integer questaoId, String enunciado, Map<Letra, String> alternativas,
+            Integer questaoId, String enunciado, boolean somatoria, Map<String, String> alternativas,
             Dificuldade dificuldade, Status status, List<Etiqueta> assuntos,
             List<Etiqueta> classificacao, boolean imagemPendente, Integer videoResolucaoId,
-            Letra gabarito, String resolucaoComentada, List<FiguraNaQuestao> figuras,
+            String gabarito, String resolucaoComentada, List<FiguraNaQuestao> figuras,
             ResolucaoEmVideo resolucao, List<SimuladoDaQuestao> simulados, List<String> aulas,
-            Map<Letra, String> comentarios, int respostas, List<Mudanca> historico) {}
+            Map<String, String> comentarios, int respostas, List<Mudanca> historico) {}
 
     /** Uma correção feita na questão já publicada. {@code antes}: como o aluno a lia até ali. */
     public record Mudanca(String quando, String quem, String resumo, String antes) {}
@@ -94,15 +97,12 @@ public class QuestoesServico {
     }
 
     private QuestaoDescrita descrever(Questao q, boolean incluirGabarito, Map<Integer, List<String>> aulas) {
-        var alternativas = new LinkedHashMap<Letra, String>();
-        q.getAlternativas().forEach(a -> alternativas.put(a.getLetra(), a.getTexto()));
-
         return new QuestaoDescrita(
-                q.getId(), q.getEnunciado(), alternativas, q.getDificuldade(), q.getStatus(),
+                q.getId(), q.getEnunciado(), q.isSomatoria(), q.alternativasPorRotulo(), q.getDificuldade(), q.getStatus(),
                 q.getVideo() == null ? List.of() : taxonomia.etiquetasDoVideo(q.getVideo()),
                 etiquetasDa(q), q.isImagemPendente(),
                 q.getVideo() == null ? null : q.getVideo().getId(),
-                incluirGabarito ? q.getGabarito() : null,
+                incluirGabarito ? q.gabaritoEscrito() : null,
                 aulas.getOrDefault(q.getId(), List.of()));
     }
 
@@ -114,7 +114,7 @@ public class QuestoesServico {
         var base = descrever(q, true);
 
         return new QuestaoDetalhada(
-                base.questaoId(), base.enunciado(), base.alternativas(), base.dificuldade(),
+                base.questaoId(), base.enunciado(), base.somatoria(), base.alternativas(), base.dificuldade(),
                 base.status(), base.assuntos(), base.classificacao(), base.imagemPendente(),
                 base.videoResolucaoId(), base.gabarito(), q.getResolucaoComentada(),
                 figuras.daQuestao(q).stream()
@@ -127,7 +127,7 @@ public class QuestoesServico {
                         .map(s -> new SimuladoDaQuestao(
                                 s.getId(), s.getTitulo(), SimuladosServico.situacao(s, agora)))
                         .toList(),
-                base.aulas(), q.comentarios(), respostasDadas(q), historico(q));
+                base.aulas(), q.comentariosPorRotulo(), respostasDadas(q), historico(q));
     }
 
     /** Quantas vezes a questão já foi respondida, em simulado e em aula. */
@@ -292,7 +292,7 @@ public class QuestoesServico {
         // Não há trava por simulado aberto: questão com erro se corrige na hora. O que muda do que o
         // aluno lê deixa rastro, e o acerto de quem já respondeu é refeito (ver `registrarCorrecao`).
         var publicada = q.getStatus() == Status.PUBLICADO;
-        var gabaritoAntes = q.getGabarito();
+        var gabaritoAntes = q.gabaritoEscrito();
         var antes = retrato(q);
 
         if (nova.enunciado() != null) {
@@ -303,25 +303,34 @@ public class QuestoesServico {
         }
 
         if (nova.gabarito() != null) {
-            q.mudarGabarito(letra(nova.gabarito()));
+            exigirMesmoTipo(q, nova.gabarito());
+            if (q.isSomatoria()) {
+                q.mudarGabaritoSoma(soma(nova.gabarito()));
+            } else {
+                q.mudarGabarito(letra(nova.gabarito()));
+            }
         }
 
         if (nova.alternativas() != null) {
             // Parcial: o que não veio fica como está.
             var juntas = new LinkedHashMap<Letra, String>();
             q.getAlternativas().forEach(a -> juntas.put(a.getLetra(), a.getTexto()));
-            nova.alternativas().forEach((k, v) -> juntas.put(letra(k), v == null ? "" : v.strip()));
-            q.ajustarAlternativas(publicada ? exigirAoMenosDuas(juntas) : exigirAlternativas(juntas));
+            nova.alternativas().forEach((k, v) -> juntas.put(chave(k, q.isSomatoria()), v == null ? "" : v.strip()));
+            q.ajustarAlternativas(q.isSomatoria() ? exigirItens(juntas) : publicada ? exigirAoMenosDuas(juntas) : exigirAlternativas(juntas));
         }
         if (nova.gabarito() != null || nova.alternativas() != null) {
-            exigirGabaritoEntreAsAlternativas(q.getGabarito(), q.getAlternativas().stream()
-                    .map(Alternativa::getLetra).toList());
+            var letras = q.getAlternativas().stream().map(Alternativa::getLetra).toList();
+            if (q.isSomatoria()) {
+                exigirSomaDosItens(q.getGabaritoSoma(), letras);
+            } else {
+                exigirGabaritoEntreAsAlternativas(q.getGabarito(), letras);
+            }
         }
 
         // O comentário é como a resolução: o aluno só o lê depois de responder, então muda mesmo
         // com a prova aberta.
         if (nova.comentarios() != null) {
-            q.comentarAlternativas(comentarios(nova.comentarios()));
+            q.comentarAlternativas(comentarios(nova.comentarios(), q.isSomatoria()));
         }
 
         if (nova.dificuldade() != null) {
@@ -366,16 +375,15 @@ public class QuestoesServico {
     /** A questão como o aluno a lê: gabarito, enunciado e alternativas, em texto. */
     private static Map<String, String> retrato(Questao q) {
         var partes = new LinkedHashMap<String, String>();
-        partes.put("Gabarito", q.getGabarito().name());
+        partes.put("Gabarito", q.gabaritoEscrito());
         partes.put("Enunciado", q.getEnunciado());
-        q.getAlternativas().stream().sorted(java.util.Comparator.comparing(Alternativa::getLetra))
-                .forEach(a -> partes.put(a.getLetra().name(), a.getTexto()));
+        partes.putAll(q.alternativasPorRotulo());
         return partes;
     }
 
     private static String emTexto(Map<String, String> retrato) {
         var sb = new StringBuilder();
-        retrato.forEach((chave, valor) -> sb.append(chave.length() == 1 ? chave + ") " : chave + ": ").append(valor).append('\n'));
+        retrato.forEach((chave, valor) -> sb.append(chave.length() <= 2 ? chave + ") " : chave + ": ").append(valor).append('\n'));
         return sb.toString().stripTrailing();
     }
 
@@ -384,7 +392,7 @@ public class QuestoesServico {
      * o acerto de quem já respondeu, no simulado e na aula. Nota, posição e desempenho por assunto
      * são somados dessas respostas, então se ajustam sozinhos. O aluno não é avisado.
      */
-    private void registrarCorrecao(Identidade ident, Questao q, Map<String, String> antes, Letra gabaritoAntes,
+    private void registrarCorrecao(Identidade ident, Questao q, Map<String, String> antes, String gabaritoAntes,
             Instant agora) {
         em.flush();
         var depois = retrato(q);
@@ -392,26 +400,34 @@ public class QuestoesServico {
             return;
         }
         var mudou = new ArrayList<String>();
-        if (gabaritoAntes != q.getGabarito()) {
-            mudou.add("gabarito de %s para %s".formatted(gabaritoAntes, q.getGabarito()));
+        var trocouGabarito = !gabaritoAntes.equals(q.gabaritoEscrito());
+        if (trocouGabarito) {
+            mudou.add("gabarito de %s para %s".formatted(gabaritoAntes, q.gabaritoEscrito()));
         }
         if (!antes.get("Enunciado").equals(depois.get("Enunciado"))) {
             mudou.add("enunciado alterado");
         }
+        var nome = q.isSomatoria() ? "item" : "alternativa";
+        var genero = q.isSomatoria() ? "o" : "a";
         for (var letra : Letra.values()) {
-            var era = antes.get(letra.name());
-            var ficou = depois.get(letra.name());
+            var rotulo = q.rotulo(letra);
+            var era = antes.get(rotulo);
+            var ficou = depois.get(rotulo);
             if (era != null && ficou == null) {
-                mudou.add("alternativa %s removida".formatted(letra));
+                mudou.add("%s %s removid%s".formatted(nome, rotulo, genero));
             } else if (era == null && ficou != null) {
-                mudou.add("alternativa %s incluída".formatted(letra));
+                mudou.add("%s %s incluíd%s".formatted(nome, rotulo, genero));
             } else if (era != null && !era.equals(ficou)) {
-                mudou.add("alternativa %s alterada".formatted(letra));
+                mudou.add("%s %s alterad%s".formatted(nome, rotulo, genero));
             }
         }
 
         var recalculadas = 0;
-        if (gabaritoAntes != q.getGabarito()) {
+        if (trocouGabarito && q.isSomatoria()) {
+            recalculadas = em.createNativeQuery("UPDATE item_answers SET correta = (soma_marcada = :g)"
+                            + " WHERE questao_id = :q AND correta <> (soma_marcada = :g)")
+                    .setParameter("g", q.getGabaritoSoma()).setParameter("q", q.getId()).executeUpdate();
+        } else if (trocouGabarito) {
             for (var tabela : List.of("exam_answers", "item_answers")) {
                 recalculadas += em.createNativeQuery(
                         "UPDATE " + tabela + " SET correta = (alternativa_marcada = :g)"
@@ -483,11 +499,18 @@ public class QuestoesServico {
             throw new RegraDeNegocio("Enunciado vazio.");
         }
 
+        // O gabarito diz o tipo: "15" é a soma de uma somatória, "C" é a letra da múltipla escolha.
+        var somatoria = Somatoria.eNumero(dados.gabarito());
         var letras = new LinkedHashMap<Letra, String>();
         (dados.alternativas() == null ? Map.<String, String>of() : dados.alternativas())
-                .forEach((k, v) -> letras.put(letra(k), v == null ? "" : v.strip()));
-        exigirAlternativas(letras);
-        exigirGabaritoEntreAsAlternativas(letra(dados.gabarito()), letras.keySet());
+                .forEach((k, v) -> letras.put(chave(k, somatoria), v == null ? "" : v.strip()));
+        if (somatoria) {
+            exigirItens(letras);
+            exigirSomaDosItens(soma(dados.gabarito()), letras.keySet());
+        } else {
+            exigirAlternativas(letras);
+            exigirGabaritoEntreAsAlternativas(letra(dados.gabarito()), letras.keySet());
+        }
 
         var escolhida = dados.resolucao() != null ? dados.resolucao() : resolucaoDaPasta;
         var video = escolhida == null ? null : videoDe(ident, escolhida);
@@ -498,14 +521,15 @@ public class QuestoesServico {
         textos.add(comentada);
         var marcada = textos.stream().anyMatch(x -> x.contains("figura:pendente"));
 
-        var questao = new Questao(enunciado, letra(dados.gabarito()),
+        var questao = new Questao(enunciado, somatoria ? null : letra(dados.gabarito()),
+                somatoria ? soma(dados.gabarito()) : null,
                 dificuldade(dados.dificuldade()), comentada.isEmpty() ? null : comentada,
                 Status.RASCUNHO, rascunhoId, ident.usuarioId());
         questao.marcarImagemPendente(Boolean.TRUE.equals(dados.imagemPendente()) || marcada);
         questao.mudarVideo(video);
         questao.ajustarAlternativas(letras);
         if (dados.comentarios() != null) {
-            questao.comentarAlternativas(comentarios(dados.comentarios()));
+            questao.comentarAlternativas(comentarios(dados.comentarios(), somatoria));
         }
         questao.tocar(ident);
         var salva = questoes.save(questao);
@@ -624,7 +648,7 @@ public class QuestoesServico {
                 var letra = alternativa == null ? "" : alternativa.strip().toUpperCase(Locale.ROOT);
                 var alvo = q.getAlternativas().stream()
                         .filter(a -> a.getTexto().contains(FigurasServico.PENDENTE)
-                                && (letra.isEmpty() || letra.equals(a.getLetra().name())))
+                                && (letra.isEmpty() || letra.equals(q.rotulo(a.getLetra()))))
                         .findFirst().orElse(null);
                 if (alvo == null) {
                     var onde = letra.isEmpty()
@@ -819,7 +843,7 @@ public class QuestoesServico {
      * onde ela veio ({@code origem}: o resumo do envio, "20 questões de SIMULADO 02.docx").
      */
     public record QuestaoSemAssunto(Integer questaoId, Status status, String enunciado,
-            Map<Letra, String> alternativas, Letra gabarito, String resolucao, String origem) {}
+            Map<String, String> alternativas, String gabarito, String resolucao, String origem) {}
 
     /** {@code restam}: as que ficaram para a próxima página. {@code assuntos}: a taxonomia de hoje. */
     public record SemAssunto(int total, List<QuestaoSemAssunto> questoes, int restam,
@@ -849,10 +873,10 @@ public class QuestoesServico {
         }
 
         var questoesDaPagina = pagina.stream().map(q -> {
-            var alternativas = new LinkedHashMap<Letra, String>();
-            q.getAlternativas().forEach(a -> alternativas.put(a.getLetra(), enxuto(a.getTexto(), 220)));
+            var alternativas = q.alternativasPorRotulo();
+            alternativas.replaceAll((rotulo, texto) -> enxuto(texto, 220));
             return new QuestaoSemAssunto(q.getId(), q.getStatus(), enxuto(q.getEnunciado(), 1200), alternativas,
-                    q.getGabarito(), enxuto(q.getResolucaoComentada(), 400),
+                    q.gabaritoEscrito(), enxuto(q.getResolucaoComentada(), 400),
                     q.getRascunhoId() == null ? null : origens.get(q.getRascunhoId()));
         }).toList();
         return new SemAssunto(total, questoesDaPagina,
@@ -965,10 +989,66 @@ public class QuestoesServico {
     }
 
     static Letra letra(String texto) {
-        try {
-            return Letra.valueOf(String.valueOf(texto).strip().toUpperCase(Locale.ROOT));
-        } catch (IllegalArgumentException e) {
-            throw new RegraDeNegocio("Gabarito '%s' inválido. Use uma letra de A a E.".formatted(texto));
+        var procurada = String.valueOf(texto).strip().toUpperCase(Locale.ROOT);
+        return Letra.DE_MULTIPLA_ESCOLHA.stream().filter(l -> l.name().equals(procurada)).findFirst()
+                .orElseThrow(() -> new RegraDeNegocio(
+                        "Gabarito '%s' inválido. Use uma letra de A a E, ou a soma se a questão for de somatória."
+                                .formatted(texto)));
+    }
+
+    /** A alternativa que o rótulo diz: "C" na múltipla escolha, "04" na somatória. */
+    private static Letra chave(String rotulo, boolean somatoria) {
+        return somatoria
+                ? Somatoria.item(rotulo).orElseThrow(() -> new RegraDeNegocio(
+                        ("Item '%s' inválido. O gabarito é um número, então a questão é de somatória: "
+                                + "os itens são 01, 02, 04, 08, 16, 32 e 64.").formatted(rotulo)))
+                : letra(rotulo);
+    }
+
+    private static int soma(String texto) {
+        var soma = Integer.parseInt(texto.strip());
+        if (soma == 0) {
+            throw new RegraDeNegocio("O gabarito da somatória não pode ser 0: pelo menos um item é correto.");
+        }
+        return soma;
+    }
+
+    /** Trocar o tipo mudaria o sentido do que o aluno já marcou; a questão certa é outra. */
+    private static void exigirMesmoTipo(Questao q, String gabarito) {
+        if (Somatoria.eNumero(gabarito) != q.isSomatoria()) {
+            throw new RegraDeNegocio((q.isSomatoria()
+                    ? "Esta questão é de somatória: o gabarito é a soma dos itens corretos, não '%s'."
+                    : "Esta questão é de múltipla escolha: o gabarito é uma letra, não '%s'. "
+                            + "Para virar somatória, crie outra questão.").formatted(gabarito));
+        }
+    }
+
+    /**
+     * Os itens da somatória são seguidos, a partir do 01, e nenhum fica em branco: a soma só tem
+     * sentido assim. Os do fim que vierem vazios são itens que a questão não tem.
+     */
+    static Map<Letra, String> exigirItens(Map<Letra, String> itens) {
+        for (int n = Letra.values().length - 1; n >= 0 && itens.getOrDefault(Letra.values()[n], "").isBlank(); n--) {
+            itens.remove(Letra.values()[n]);
+        }
+        if (itens.size() < Somatoria.MINIMO_DE_ITENS) {
+            throw new RegraDeNegocio("A somatória precisa de pelo menos dois itens (01 e 02).");
+        }
+        var ultimo = itens.keySet().stream().max(java.util.Comparator.naturalOrder()).orElseThrow();
+        for (var letra : Letra.values()) {
+            if (letra.compareTo(ultimo) <= 0 && itens.getOrDefault(letra, "").isBlank()) {
+                throw new RegraDeNegocio("Falta o item %s da somatória: os itens são seguidos, a partir do 01."
+                        .formatted(Somatoria.escrita(Somatoria.valor(letra))));
+            }
+        }
+        return itens;
+    }
+
+    static void exigirSomaDosItens(int soma, java.util.Collection<Letra> itens) {
+        var maxima = itens.stream().mapToInt(Somatoria::valor).sum();
+        if (soma > maxima) {
+            throw new RegraDeNegocio("O gabarito é %s, mas os itens da questão somam no máximo %s."
+                    .formatted(Somatoria.escrita(soma), Somatoria.escrita(maxima)));
         }
     }
 
@@ -1004,15 +1084,15 @@ public class QuestoesServico {
     /** O comentário não é enunciado: é um texto breve, para o aluno ler logo depois de errar. */
     static final int TAMANHO_DO_COMENTARIO = 1000;
 
-    private static Map<Letra, String> comentarios(Map<String, String> crus) {
+    private static Map<Letra, String> comentarios(Map<String, String> crus, boolean somatoria) {
         var saida = new LinkedHashMap<Letra, String>();
         crus.forEach((k, v) -> {
             var texto = v == null ? "" : v.strip();
             if (texto.length() > TAMANHO_DO_COMENTARIO) {
                 throw new RegraDeNegocio("O comentário da alternativa %s tem %d caracteres; o limite é %d."
-                        .formatted(letra(k), texto.length(), TAMANHO_DO_COMENTARIO));
+                        .formatted(k, texto.length(), TAMANHO_DO_COMENTARIO));
             }
-            saida.put(letra(k), texto);
+            saida.put(chave(k, somatoria), texto);
         });
         return saida;
     }

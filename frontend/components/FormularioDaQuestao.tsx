@@ -11,10 +11,13 @@ import { CampoDeVideo, type VideoNoCampo } from "@/components/CampoDeVideo";
 import { Botao, BotaoIcone, Campo, Cartao, Etiqueta } from "@/components/ui";
 import { api, type Assunto } from "@/lib/api";
 import { DIFICULDADE, LETRAS } from "@/lib/rotulos";
+import { alternarItem, entraNaSoma, ITENS } from "@/lib/somatoria";
 import { TextoFormatado } from "@/lib/texto";
 
 export type Formulario = {
   enunciado: string;
+  /** Somatória: `alternativas` e `comentarios` vão pelo item ("01", "02"…), e `gabarito` é a soma ("15"). */
+  somatoria: boolean;
   alternativas: Record<string, string>;
   /** Por letra: o que o aluno lê se marcar aquela alternativa. */
   comentarios: Record<string, string>;
@@ -29,6 +32,7 @@ export type Formulario = {
 
 export const VAZIO: Formulario = {
   enunciado: "",
+  somatoria: false,
   alternativas: { A: "", B: "", C: "", D: "", E: "" },
   comentarios: { A: "", B: "", C: "", D: "", E: "" },
   gabarito: "",
@@ -40,17 +44,39 @@ export const VAZIO: Formulario = {
   imagem_pendente: false,
 };
 
-// A E é opcional: vazia, a questão vai de A a D.
-export const alternativasPreenchidas = (alternativas: Record<string, string>) =>
-  Object.fromEntries(Object.entries(alternativas).filter(([letra, texto]) => letra !== "E" || texto.trim()));
+// Os rótulos do tipo da questão: as letras, ou o valor de cada item da somatória.
+export const rotulosDo = (form: Formulario): readonly string[] => (form.somatoria ? ITENS : LETRAS);
+
+const preenchida = (form: Formulario, rotulo: string) => !!form.alternativas[rotulo]?.trim();
+const ultimoItem = (form: Formulario) => ITENS.findLastIndex((i) => preenchida(form, i));
+
+/**
+ * O que vai para o backend. A E é opcional: vazia, a questão vai de A a D. Na somatória, os itens
+ * até o último escrito. `original`: na edição, o item do fim que foi apagado vai em branco, que é
+ * como o backend sabe que ele saiu.
+ */
+export const alternativasPreenchidas = (form: Formulario, original?: Formulario): Record<string, string> =>
+  form.somatoria
+    ? Object.fromEntries(ITENS.filter((i, n) => n <= ultimoItem(form) || (original && preenchida(original, i))).map((i) => [i, form.alternativas[i] ?? ""]))
+    : Object.fromEntries(LETRAS.filter((l) => l !== "E" || preenchida(form, l)).map((l) => [l, form.alternativas[l] ?? ""]));
 
 // Comentário só vale em alternativa que existe: a E em branco não leva o dela.
 export const comentariosPreenchidos = (form: Formulario) =>
-  Object.fromEntries(LETRAS.filter((l) => form.alternativas[l]?.trim() && form.comentarios[l]?.trim()).map((l) => [l, form.comentarios[l].trim()]));
+  Object.fromEntries(rotulosDo(form).filter((l) => form.alternativas[l]?.trim() && form.comentarios[l]?.trim()).map((l) => [l, form.comentarios[l].trim()]));
 
 /** O que falta para a questão poder ser gravada, em palavras; vazio quando está tudo certo. */
 export function faltaNaQuestao(form: Formulario, publicada = false): string {
   if (!form.enunciado.trim()) return "Escreva o enunciado.";
+  if (form.somatoria) {
+    const ultimo = ultimoItem(form);
+    if (ultimo < 1) return "Escreva pelo menos os itens 01 e 02.";
+    const vazio = ITENS.slice(0, ultimo).find((i) => !preenchida(form, i));
+    if (vazio) return `O item ${vazio} está em branco: os itens são seguidos, a partir do 01.`;
+    if (!form.gabarito) return "Marque os itens corretos.";
+    const semTexto = ITENS.find((i) => entraNaSoma(i, form.gabarito) && !preenchida(form, i));
+    if (semTexto) return `O item ${semTexto} está marcado como correto, mas está em branco.`;
+    return "";
+  }
   if (!publicada && LETRAS.some((l) => l !== "E" && !form.alternativas[l]?.trim())) return "Preencha as alternativas de A a D; a E é opcional.";
   if (!form.gabarito) return "Marque o gabarito.";
   if (!form.alternativas[form.gabarito]?.trim()) return `O gabarito é a ${form.gabarito}, mas a alternativa ${form.gabarito} está em branco.`;
@@ -163,6 +189,7 @@ export function CamposDaQuestao({
   setForm,
   assuntos,
   publicada = false,
+  podeSerSomatoria = false,
   video,
   setVideo,
   enunciadoRef,
@@ -171,6 +198,8 @@ export function CamposDaQuestao({
   setForm: Dispatch<SetStateAction<Formulario>>;
   assuntos: Assunto[];
   publicada?: boolean;
+  /** Mostra a escolha do tipo. Só em questão nova que não é de simulado: depois de criada, o tipo não muda. */
+  podeSerSomatoria?: boolean;
   /** O que se sabe do vídeo de resolução além do número: título e pasta, para mostrar no campo. */
   video: VideoNoCampo | null;
   setVideo: (video: VideoNoCampo | null) => void;
@@ -179,43 +208,76 @@ export function CamposDaQuestao({
   const grupo = useId();
   const muda = <K extends keyof Formulario>(chave: K, valor: Formulario[K]) => setForm((f) => ({ ...f, [chave]: valor }));
   const assuntoEscolhido = assuntos.find((a) => String(a.id) === form.assunto);
+  const opcional = (rotulo: string) => (form.somatoria ? rotulo !== "01" && rotulo !== "02" : rotulo === "E");
+  const certa = (rotulo: string) => (form.somatoria ? entraNaSoma(rotulo, form.gabarito) : form.gabarito === rotulo);
+  // Os itens escritos e mais um para continuar; de saída, quatro.
+  const visiveis = form.somatoria ? ITENS.slice(0, Math.max(4, ultimoItem(form) + 2)) : LETRAS;
+  const nome = form.somatoria ? "item" : "alternativa";
+
+  /** O que já foi escrito acompanha a troca: a A vira o 01, a B o 02. O gabarito é marcado de novo. */
+  function trocarTipo(somatoria: boolean) {
+    setForm((f) => {
+      if (f.somatoria === somatoria) return f;
+      const [de, para] = somatoria ? [LETRAS, ITENS] : [ITENS, LETRAS];
+      const levar = (textos: Record<string, string>) => Object.fromEntries(para.map((r, n) => [r, textos[de[n] ?? ""] ?? ""]));
+      return { ...f, somatoria, gabarito: "", alternativas: levar(f.alternativas), comentarios: levar(f.comentarios) };
+    });
+  }
+
   return (
     <>
     <Cartao className="flex flex-col gap-4 p-5">
+      {podeSerSomatoria && (
+        <fieldset className="flex flex-wrap gap-x-5 gap-y-2">
+          <legend className="mb-1.5 text-sm font-semibold text-tinta-2">Tipo da questão</legend>
+          {([[false, "Múltipla escolha"], [true, "Somatória (01, 02, 04…)"]] as const).map(([valor, rotulo]) => (
+            <label key={rotulo} className="flex cursor-pointer items-center gap-2 text-[15px]">
+              <input type="radio" name={`${grupo}-tipo`} checked={form.somatoria === valor} onChange={() => trocarTipo(valor)} className="size-4 accent-acento" />
+              {rotulo}
+            </label>
+          ))}
+        </fieldset>
+      )}
       <Campo rotulo="Enunciado" dica={<>Markdown. Fórmula entre $…$ (química em \ce&#123;…&#125;). Imagem que você ainda não tem: ![](figura:pendente).</>}>
         {(cid) => <TextoComFigura id={cid} ref={enunciadoRef} required rows={8} valor={form.enunciado} aoMudar={(v) => muda("enunciado", v)} onde="no enunciado" className="campo" />}
       </Campo>
       <fieldset className="flex flex-col gap-4">
-        <legend className="mb-1 text-sm font-semibold text-tinta-2">Alternativas, gabarito e comentários</legend>
+        <legend className="mb-1 text-sm font-semibold text-tinta-2">{form.somatoria ? "Itens, gabarito e comentários" : "Alternativas, gabarito e comentários"}</legend>
+        {form.somatoria ? (
+          <p className="-mt-2 text-[13px] text-suave">
+            Clique no número de cada item correto: o gabarito é a soma deles. O comentário é opcional, e o aluno lê o de cada item que julgou errado, logo depois de responder.
+          </p>
+        ) : (
         <p className="-mt-2 text-[13px] text-suave">
           Clique na letra para marcar o gabarito. Embaixo de cada alternativa, diga em uma ou duas frases por que o aluno costuma marcá-la e onde está o erro; na correta, por que é ela. O aluno lê o comentário da que marcou, logo depois de responder. É opcional, mas é o que transforma a correção em explicação.
         </p>
-        {LETRAS.map((letra) => (
+        )}
+        {visiveis.map((letra) => (
           <div key={letra} className="flex items-start gap-2">
-            <label className={`mt-1.5 flex size-8 shrink-0 items-center justify-center rounded-full border text-sm font-semibold cursor-pointer ${form.gabarito === letra ? "border-sucesso bg-sucesso text-white" : "border-borda-campo text-tinta-2"}`}>
-              <input type="radio" name={grupo} value={letra} checked={form.gabarito === letra} onChange={() => muda("gabarito", letra)} className="sr-only" />
+            <label className={`mt-1.5 flex size-8 shrink-0 items-center justify-center rounded-full border text-sm font-semibold cursor-pointer has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-acento ${certa(letra) ? "border-sucesso bg-sucesso text-white" : "border-borda-campo text-tinta-2"}`}>
+              <input type={form.somatoria ? "checkbox" : "radio"} name={grupo} value={letra} checked={certa(letra)} onChange={() => muda("gabarito", form.somatoria ? alternarItem(letra, form.gabarito) : letra)} className="sr-only" />
               <span aria-hidden="true">{letra}</span>
-              <span className="sr-only">Gabarito {letra}</span>
+              <span className="sr-only">{form.somatoria ? `Item ${letra} é correto` : `Gabarito ${letra}`}</span>
             </label>
             <div className="flex min-w-0 flex-1 flex-col gap-1.5">
               <TextoComFigura
                 emLinha
-                onde={`na alternativa ${letra}`}
-                aria-label={letra === "E" ? "Alternativa E (opcional)" : `Alternativa ${letra}`}
-                placeholder={publicada ? "Em branco, a alternativa sai da questão" : letra === "E" ? "Opcional: em branco, a questão vai de A a D" : undefined}
-                required={letra !== "E" && !publicada}
+                onde={form.somatoria ? `no item ${letra}` : `na alternativa ${letra}`}
+                aria-label={`${form.somatoria ? "Item" : "Alternativa"} ${letra}${opcional(letra) ? " (opcional)" : ""}`}
+                placeholder={form.somatoria ? (opcional(letra) ? "Opcional: a questão vai até o último item escrito" : undefined) : publicada ? "Em branco, a alternativa sai da questão" : letra === "E" ? "Opcional: em branco, a questão vai de A a D" : undefined}
+                required={!opcional(letra) && (form.somatoria || !publicada)}
                 rows={2}
-                valor={form.alternativas[letra]}
+                valor={form.alternativas[letra] ?? ""}
                 aoMudar={(v) => setForm((f) => ({ ...f, alternativas: { ...f.alternativas, [letra]: v } }))}
                 className="campo min-h-0"
               />
-              {(publicada ? form.alternativas[letra].trim() : letra !== "E" || form.alternativas.E.trim()) && (
+              {(publicada || form.somatoria ? form.alternativas[letra]?.trim() : letra !== "E" || form.alternativas.E.trim()) && (
                 <textarea
-                  aria-label={`Comentário da alternativa ${letra}`}
-                  placeholder={form.gabarito === letra ? `Comentário: por que a ${letra} é a correta` : `Comentário: por que alguém marca a ${letra}, e onde está o erro`}
+                  aria-label={`Comentário: ${nome} ${letra}`}
+                  placeholder={form.somatoria ? `Comentário: por que o ${letra} está ${certa(letra) ? "correto" : "errado"}` : form.gabarito === letra ? `Comentário: por que a ${letra} é a correta` : `Comentário: por que alguém marca a ${letra}, e onde está o erro`}
                   rows={1}
                   maxLength={1000}
-                  value={form.comentarios[letra]}
+                  value={form.comentarios[letra] ?? ""}
                   onChange={(e) => setForm((f) => ({ ...f, comentarios: { ...f.comentarios, [letra]: e.target.value } }))}
                   className="campo min-h-0 border-borda bg-canvas/60 font-sans text-[14px]"
                 />
@@ -223,6 +285,11 @@ export function CamposDaQuestao({
             </div>
           </div>
         ))}
+        {form.somatoria && (
+          <p role="status" className="text-[15px] text-tinta-2">
+            Gabarito: <strong className="tabular-nums">{form.gabarito || "nenhum item marcado"}</strong>
+          </p>
+        )}
       </fieldset>
     </Cartao>
 
@@ -291,8 +358,8 @@ export function Previa({ form, soPreenchidas = false }: { form: Formulario; soPr
       </div>
       {vazia ? <p className="text-[15px] text-suave">A prévia aparece enquanto você escreve.</p> : <TextoFormatado texto={form.enunciado} />}
       <ul className="flex flex-col gap-2">
-        {LETRAS.filter((letra) => (soPreenchidas ? form.alternativas[letra]?.trim() : letra !== "E" || form.alternativas.E?.trim())).map((letra) => (
-          <li key={letra} className={`flex items-start gap-3 rounded-cartao border px-3 py-2 ${form.gabarito === letra ? "border-sucesso-borda bg-sucesso-fundo" : "border-borda"}`}>
+        {rotulosDo(form).filter((letra) => (soPreenchidas || form.somatoria ? form.alternativas[letra]?.trim() : letra !== "E" || form.alternativas.E?.trim())).map((letra) => (
+          <li key={letra} className={`flex items-start gap-3 rounded-cartao border px-3 py-2 ${(form.somatoria ? entraNaSoma(letra, form.gabarito) : form.gabarito === letra) ? "border-sucesso-borda bg-sucesso-fundo" : "border-borda"}`}>
             <span className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full border border-borda-campo text-xs font-semibold">{letra}</span>
             <div className="min-w-0 flex-1">
               <TextoFormatado texto={form.alternativas[letra] || " "} compacto />

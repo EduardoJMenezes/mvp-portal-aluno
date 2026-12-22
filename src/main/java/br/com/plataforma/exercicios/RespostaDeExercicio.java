@@ -1,6 +1,7 @@
 package br.com.plataforma.exercicios;
 
 import br.com.plataforma.questoes.Letra;
+import br.com.plataforma.questoes.Somatoria;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -36,8 +37,13 @@ public class RespostaDeExercicio {
     private Integer questaoId;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "alternativa_marcada", nullable = false)
+    /** Nula na somatória. */
+    @Column(name = "alternativa_marcada")
     private Letra alternativaMarcada;
+
+    /** A soma dos itens que ele marcou, e por ela quais foram; nula na múltipla escolha. */
+    @Column(name = "soma_marcada")
+    private Integer somaMarcada;
 
     @Column(nullable = false)
     private boolean correta;
@@ -48,11 +54,12 @@ public class RespostaDeExercicio {
     protected RespostaDeExercicio() {}
 
     RespostaDeExercicio(Integer itemId, Integer alunoId, Integer questaoId, Letra alternativaMarcada,
-            boolean correta, Instant respondidoEm) {
+            Integer somaMarcada, boolean correta, Instant respondidoEm) {
         this.itemId = itemId;
         this.alunoId = alunoId;
         this.questaoId = questaoId;
         this.alternativaMarcada = alternativaMarcada;
+        this.somaMarcada = somaMarcada;
         this.correta = correta;
         this.respondidoEm = respondidoEm;
     }
@@ -69,8 +76,9 @@ public class RespostaDeExercicio {
         return questaoId;
     }
 
-    public Letra getAlternativaMarcada() {
-        return alternativaMarcada;
+    /** O que ele respondeu, como se lê: "C", ou a soma "11". */
+    public String marcada() {
+        return somaMarcada != null ? Somatoria.escrita(somaMarcada) : alternativaMarcada.name();
     }
 
     public boolean isCorreta() {

@@ -111,7 +111,7 @@ public class AnaliseServico {
      * vazio é peso), e aí só se sabe que ele errou.
      */
     public record ErroDoAluno(Integer questaoId, String onde, String assunto, String subassunto, String enunciado,
-            Letra marcada, Letra gabarito,
+            String marcada, String gabarito,
             @JsonInclude(JsonInclude.Include.NON_NULL) String comentarioDaMarcada,
             @JsonInclude(JsonInclude.Include.NON_NULL) String comentarioDaCorreta) {}
 
@@ -242,12 +242,11 @@ public class AnaliseServico {
                 continue;
             }
             var e = etiquetas.get(r.questaoId());
-            var comentarios = q.comentarios();
             var onde = r.origem() == Origem.SIMULADO ? "%s, questão %d".formatted(r.prova(), r.numero())
                     : linhas.containsKey(r.itemId()) ? "aula: " + linhas.get(r.itemId()) : "aula";
             erros.add(new ErroDoAluno(q.getId(), onde, e == null ? null : e.assunto(), e == null ? null : e.subassunto(),
-                    emUmaLinha(q.getEnunciado()), r.marcada(), q.getGabarito(),
-                    r.marcada() == null ? null : comentarios.get(r.marcada()), comentarios.get(q.getGabarito())));
+                    emUmaLinha(q.getEnunciado()), r.marcada(), q.gabaritoEscrito(),
+                    q.comentarioDaMarcada(r.marcada()), q.comentarioDaCorreta()));
         }
 
         var noCurso = paraRevisar(d);

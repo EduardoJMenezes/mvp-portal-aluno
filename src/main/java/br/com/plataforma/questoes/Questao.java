@@ -26,6 +26,9 @@ import org.hibernate.annotations.SQLRestriction;
 /**
  * Questão do acervo: enunciado, alternativas (de A a D, ou até a E) e gabarito.
  *
+ * <p>Ou de somatória: no lugar das alternativas, itens que valem 01, 02, 04…, e no lugar da letra a
+ * soma dos corretos ({@link Somatoria}). Ela já nasce de um tipo ou do outro, e não muda.
+ *
  * <p>Entra numa prova ({@code exam_questions}) ou vira linha de aula ({@code items.questao_id}),
  * onde o aluno responde e vê o gabarito na hora. A resolução — o texto e o vídeo — é da questão,
  * e vai com ela para onde ela for.
@@ -45,9 +48,14 @@ public class Questao extends Rastreavel {
     @Column(nullable = false)
     private String enunciado;
 
+    /** Nulo na somatória. */
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false)
+    @Column
     private Letra gabarito;
+
+    /** A soma dos itens corretos; nula na múltipla escolha. */
+    @Column(name = "gabarito_soma")
+    private Integer gabaritoSoma;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
@@ -86,10 +94,11 @@ public class Questao extends Rastreavel {
 
     protected Questao() {}
 
-    Questao(String enunciado, Letra gabarito, Dificuldade dificuldade, String resolucaoComentada,
+    Questao(String enunciado, Letra gabarito, Integer gabaritoSoma, Dificuldade dificuldade, String resolucaoComentada,
             Status status, Integer rascunhoId, Integer criadoPorId) {
         this.enunciado = enunciado;
         this.gabarito = gabarito;
+        this.gabaritoSoma = gabaritoSoma;
         this.dificuldade = dificuldade;
         this.resolucaoComentada = resolucaoComentada;
         this.status = status;
@@ -105,8 +114,65 @@ public class Questao extends Rastreavel {
         return enunciado;
     }
 
+    /** A letra correta. Nula na somatória: quem escreve o gabarito para alguém usa {@link #gabaritoEscrito()}. */
     public Letra getGabarito() {
         return gabarito;
+    }
+
+    public Integer getGabaritoSoma() {
+        return gabaritoSoma;
+    }
+
+    public boolean isSomatoria() {
+        return gabaritoSoma != null;
+    }
+
+    /** O gabarito como se lê: "C", ou a soma "15". */
+    public String gabaritoEscrito() {
+        return isSomatoria() ? Somatoria.escrita(gabaritoSoma) : gabarito.name();
+    }
+
+    /** Como a alternativa se chama nesta questão: "C", ou "04" na somatória. */
+    public String rotulo(Letra letra) {
+        return isSomatoria() ? Somatoria.escrita(Somatoria.valor(letra)) : letra.name();
+    }
+
+    /** As alternativas (ou os itens) pelo rótulo, na ordem. */
+    public java.util.Map<String, String> alternativasPorRotulo() {
+        var saida = new java.util.LinkedHashMap<String, String>();
+        alternativas.stream().sorted(java.util.Comparator.comparing(Alternativa::getLetra))
+                .forEach(a -> saida.put(rotulo(a.getLetra()), a.getTexto()));
+        return saida;
+    }
+
+    /** O comentário de cada alternativa (ou item) que tem um, pelo rótulo. */
+    public java.util.Map<String, String> comentariosPorRotulo() {
+        var saida = new java.util.LinkedHashMap<String, String>();
+        comentarios().forEach((letra, texto) -> saida.put(rotulo(letra), texto));
+        return saida;
+    }
+
+    /**
+     * O que o professor escreveu para o erro de quem respondeu isto ("B", ou a soma "11"); nulo se
+     * não escreveu. Na somatória o erro está em cada item julgado errado: marcado sem ser correto,
+     * ou correto e deixado de fora.
+     */
+    public String comentarioDaMarcada(String marcada) {
+        if (marcada == null) {
+            return null;
+        }
+        if (!isSomatoria()) {
+            return comentarios().get(Letra.valueOf(marcada));
+        }
+        var comentados = comentarios();
+        var texto = Somatoria.itens(Integer.parseInt(marcada) ^ gabaritoSoma).stream().filter(comentados::containsKey)
+                .map(l -> rotulo(l) + ": " + comentados.get(l)).collect(java.util.stream.Collectors.joining(" "));
+        return texto.isEmpty() ? null : texto;
+    }
+
+    /** O comentário da alternativa correta. A somatória não tem uma só: vem nulo. */
+    public String comentarioDaCorreta() {
+        return isSomatoria() ? null : comentarios().get(gabarito);
     }
 
     public Dificuldade getDificuldade() {
@@ -151,6 +217,10 @@ public class Questao extends Rastreavel {
      * tiver duas e o gabarito entre elas.
      */
     public boolean completa() {
+        if (isSomatoria()) {
+            return alternativas.size() >= Somatoria.MINIMO_DE_ITENS
+                    && Somatoria.itens(gabaritoSoma).stream().allMatch(this::tem);
+        }
         if (status == Status.PUBLICADO) {
             return alternativas.size() >= MINIMO_DEPOIS_DE_PUBLICADA && tem(gabarito);
         }
@@ -171,6 +241,10 @@ public class Questao extends Rastreavel {
 
     void mudarGabarito(Letra gabarito) {
         this.gabarito = gabarito;
+    }
+
+    void mudarGabaritoSoma(int soma) {
+        this.gabaritoSoma = soma;
     }
 
     void mudarDificuldade(Dificuldade dificuldade) {
@@ -211,7 +285,7 @@ public class Questao extends Rastreavel {
         comentarios.forEach((letra, texto) -> {
             var alvo = alternativas.stream().filter(a -> a.getLetra() == letra).findFirst()
                     .orElseThrow(() -> new br.com.plataforma.comum.RegraDeNegocio(
-                            "A questão não tem a alternativa %s para comentar.".formatted(letra)));
+                            "A questão não tem a alternativa %s para comentar.".formatted(rotulo(letra))));
             alvo.comentar(texto == null || texto.isBlank() ? null : texto.strip());
         });
     }

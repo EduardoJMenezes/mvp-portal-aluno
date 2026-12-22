@@ -7,6 +7,7 @@ import { Aviso, BotaoLink, Cartao, Estado, Etiqueta, LinkNoTexto, Pagina, Titulo
 import { api, useDados, type QuestaoDaAulaNaTurma } from "@/lib/api";
 import { plural, porcento } from "@/lib/formato";
 import { LETRAS } from "@/lib/rotulos";
+import { entraNaSoma, eSoma, ITENS } from "@/lib/somatoria";
 import { TextoFormatado } from "@/lib/texto";
 
 export default function PaginaDoDesempenhoDaTurma() {
@@ -90,8 +91,12 @@ function DesempenhoDaTurma() {
 
 function Questao({ questao: q }: { questao: QuestaoDaAulaNaTurma }) {
   // As letras que a questão tem não vêm na resposta: mostramos de A a D, mais a E se alguém marcou ou se ela é o gabarito.
-  const letras = LETRAS.filter((l) => l !== "E" || q.distribuicao.E || q.gabarito === "E");
-  const erradas = letras.filter((l) => l !== q.gabarito && (q.distribuicao[l] ?? 0) > 0);
+  // Na somatória, os itens até o último que alguém marcou ou que é correto: os seguintes ninguém marcou.
+  const somatoria = eSoma(q.gabarito);
+  const eCerta = (l: string) => (somatoria ? entraNaSoma(l, q.gabarito) : l === q.gabarito);
+  const ultimo = ITENS.findLastIndex((i) => q.distribuicao[i] || eCerta(i));
+  const letras: string[] = somatoria ? ITENS.slice(0, Math.max(2, ultimo + 1)) : LETRAS.filter((l) => l !== "E" || q.distribuicao.E || q.gabarito === "E");
+  const erradas = letras.filter((l) => !eCerta(l) && (q.distribuicao[l] ?? 0) > 0);
   const maisEnganou = erradas.length ? erradas.reduce((a, b) => ((q.distribuicao[b] ?? 0) > (q.distribuicao[a] ?? 0) ? b : a)) : null;
   const tom = q.percentual < 50 ? "erro" : q.percentual < 75 ? "atencao" : "sucesso";
 
@@ -108,10 +113,10 @@ function Questao({ questao: q }: { questao: QuestaoDaAulaNaTurma }) {
       <div className="line-clamp-2 text-[15px] text-tinta-2">
         <TextoFormatado texto={q.resumo} compacto />
       </div>
-      <ul className="flex flex-col gap-1.5" aria-label="Quantos marcaram cada alternativa">
+      <ul className="flex flex-col gap-1.5" aria-label={somatoria ? "Quantos marcaram cada item" : "Quantos marcaram cada alternativa"}>
         {letras.map((l) => {
           const n = q.distribuicao[l] ?? 0;
-          const certa = l === q.gabarito;
+          const certa = eCerta(l);
           return (
             <li key={l} className="grid grid-cols-[1.75rem_minmax(0,1fr)_auto] items-center gap-2.5 text-sm">
               <span className={`flex size-7 items-center justify-center rounded-full text-xs font-bold ${certa ? "bg-sucesso-vivo text-white" : "border border-borda-campo/70 text-tinta-2"}`}>
@@ -123,7 +128,7 @@ function Questao({ questao: q }: { questao: QuestaoDaAulaNaTurma }) {
               </span>
               <span className="tabular-nums text-suave">
                 {n}
-                {l === maisEnganou && n > 1 && <span className="ml-1.5 font-semibold text-erro">a que mais enganou</span>}
+                {l === maisEnganou && n > 1 && <span className="ml-1.5 font-semibold text-erro">{somatoria ? "o que mais enganou" : "a que mais enganou"}</span>}
               </span>
             </li>
           );

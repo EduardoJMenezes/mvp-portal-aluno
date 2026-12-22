@@ -4,14 +4,17 @@ import { useEffect, useState, type CSSProperties } from "react";
 import { api, type Exercicio as Dados } from "@/lib/api";
 import { anotarResposta, retorno } from "@/lib/feedback";
 import { AVISO_DA_PREVIA, useNaPrevia, useUsuario } from "@/lib/sessao";
+import { emOrdem, eSoma } from "@/lib/somatoria";
 import { TextoFormatado } from "@/lib/texto";
 import { VideoSobDemanda } from "./Player";
+import { ItensCorrigidos, ItensMarcados, ItensParaMarcar } from "./Somatoria";
 import { Aviso, Botao, Carregamento, Esqueleto, Etiqueta } from "./ui";
 
 // A questão dentro da aula: o aluno marca, confirma e vê o gabarito na hora.
 // Vale a primeira resposta, e quem segura isso é o backend — antes de responder,
 // gabarito e resolução nem chegam ao navegador. Com gabarito no fim (as questões
 // da apostila), a resposta fica registrada e a correção só chega depois da última.
+// Na somatória, `marcada` e `gabarito` são somas ("11"), e quem desenha os itens é ./Somatoria.
 
 // A letra marcada e ainda não confirmada fica no navegador, por aluno e por questão:
 // quem marca e vai para a próxima sem confirmar encontra a marcação ao voltar.
@@ -58,7 +61,7 @@ export function Exercicio({ item, aoResponder }: { item: number; aoResponder?: (
         // Só volta a letra que a questão tem e enquanto ela não foi respondida.
         const guardada = d.respondida ? "" : lerMarcada(chave);
         if (d.respondida) guardarMarcada(chave, "");
-        if (guardada && guardada in d.alternativas) setMarcada(guardada);
+        if (guardada && (d.somatoria ? eSoma(guardada) : guardada in d.alternativas)) setMarcada(guardada);
       },
       (ex) => vivo && setErro(ex instanceof Error ? ex.message : "Não foi possível abrir a questão."),
     );
@@ -107,7 +110,7 @@ export function Exercicio({ item, aoResponder }: { item: number; aoResponder?: (
   return (
     <section aria-label={dados.nome} className="min-w-0 rounded-cartao border border-borda bg-papel p-5 sm:p-7">
       <div className="mb-3 flex flex-wrap items-center gap-2">
-        <p className="text-xs font-semibold uppercase tracking-wide text-suave">Questão</p>
+        <p className="text-xs font-semibold uppercase tracking-wide text-suave">{dados.somatoria ? "Questão de somatória" : "Questão"}</p>
         {dados.respondida && corrigida && (dados.correta ? <Etiqueta tom="sucesso">Você acertou</Etiqueta> : <Etiqueta tom="erro">Você errou</Etiqueta>)}
         {corrigida && !dados.respondida && <Etiqueta tom="info">Prévia do professor</Etiqueta>}
         {guardada && <Etiqueta tom="info">Resposta registrada</Etiqueta>}
@@ -115,9 +118,11 @@ export function Exercicio({ item, aoResponder }: { item: number; aoResponder?: (
 
       <TextoFormatado texto={dados.enunciado} />
 
-      {corrigida ? (
+      {corrigida && dados.somatoria ? (
+        <ItensCorrigidos alternativas={dados.alternativas} gabarito={dados.gabarito ?? ""} marcada={dados.marcada} comentarios={dados.comentarios} />
+      ) : corrigida ? (
         <ul className="mt-5 flex flex-col gap-2">
-          {Object.entries(dados.alternativas).map(([letra, texto]) => {
+          {emOrdem(dados.alternativas).map(([letra, texto]) => {
             const gabarito = letra === dados.gabarito;
             const errada = letra === dados.marcada && !dados.correta;
             return (
@@ -167,8 +172,11 @@ export function Exercicio({ item, aoResponder }: { item: number; aoResponder?: (
         </ul>
       ) : guardada ? (
         <>
+          {dados.somatoria ? (
+            <ItensMarcados alternativas={dados.alternativas} soma={dados.marcada ?? ""} />
+          ) : (
           <ul className="mt-5 flex flex-col gap-2">
-            {Object.entries(dados.alternativas).map(([letra, texto]) => {
+            {emOrdem(dados.alternativas).map(([letra, texto]) => {
               const escolhida = letra === dados.marcada;
               return (
                 <li key={letra} className={`flex items-start gap-3 rounded-cartao border px-4 py-3 ${escolhida ? "border-acento bg-lilas" : "border-borda bg-papel"}`}>
@@ -188,6 +196,7 @@ export function Exercicio({ item, aoResponder }: { item: number; aoResponder?: (
               );
             })}
           </ul>
+          )}
           <p className="mt-5 border-t border-borda pt-4 text-[13px] text-suave">
             {dados.faltam
               ? `A correção sai quando você responder todas as questões deste bloco: ${dados.faltam === 1 ? "falta 1" : `faltam ${dados.faltam}`}.`
@@ -196,9 +205,12 @@ export function Exercicio({ item, aoResponder }: { item: number; aoResponder?: (
         </>
       ) : (
         <>
+          {dados.somatoria ? (
+            <ItensParaMarcar nome={dados.nome} alternativas={dados.alternativas} soma={marcada} aoMudar={marcar} ocupado={enviando} />
+          ) : (
           <fieldset className="mt-5 flex flex-col gap-2.5" disabled={enviando}>
             <legend className="sr-only">Alternativas de {dados.nome}</legend>
-            {Object.entries(dados.alternativas).map(([letra, texto]) => {
+            {emOrdem(dados.alternativas).map(([letra, texto]) => {
               const escolhida = marcada === letra;
               return (
                 <label
@@ -222,6 +234,7 @@ export function Exercicio({ item, aoResponder }: { item: number; aoResponder?: (
               );
             })}
           </fieldset>
+          )}
           <div className="mt-5 flex flex-wrap items-center gap-3 border-t border-borda pt-4">
             <Botao variante="primario" disabled={!marcada || previa} ocupado={enviando} onClick={() => confirmar()}>
               {enviando ? "Enviando…" : "Confirmar resposta"}

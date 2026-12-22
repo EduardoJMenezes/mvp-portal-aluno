@@ -8,15 +8,16 @@ import { useState } from "react";
 import { TelaDoVideo } from "@/components/PreviaDoVideo";
 import { Aviso, Carregamento, Esqueleto, Etiqueta, Revelar } from "@/components/ui";
 import { api, useDados, type QuestaoDetalhada } from "@/lib/api";
-import { DIFICULDADE, LETRAS } from "@/lib/rotulos";
+import { DIFICULDADE } from "@/lib/rotulos";
+import { emOrdem, entraNaSoma, eSoma } from "@/lib/somatoria";
 import { TextoFormatado } from "@/lib/texto";
 
-/** As alternativas, com a certa em verde e, quando há, o comentário de cada uma. */
+/** As alternativas (ou os itens da somatória), com o que é certo em verde e, quando há, o comentário de cada uma. */
 export function AlternativasDaQuestao({ alternativas, gabarito, comentarios }: { alternativas: Record<string, string>; gabarito?: string | null; comentarios?: Record<string, string> }) {
   return (
     <ul className="flex flex-col gap-1.5">
-      {LETRAS.filter((letra) => alternativas[letra]?.trim()).map((letra) => {
-        const certa = gabarito === letra;
+      {emOrdem(alternativas).filter(([, texto]) => texto?.trim()).map(([letra]) => {
+        const certa = eSoma(gabarito) ? entraNaSoma(letra, gabarito) : gabarito === letra;
         return (
           <li key={letra} className={`flex items-start gap-3 rounded-cartao border px-3 py-2 ${certa ? "border-sucesso-borda bg-sucesso-fundo" : "border-borda bg-papel"}`}>
             <span className={`mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full border text-xs font-semibold ${certa ? "border-sucesso bg-sucesso text-white" : "border-borda-campo text-tinta-2"}`}>{letra}</span>

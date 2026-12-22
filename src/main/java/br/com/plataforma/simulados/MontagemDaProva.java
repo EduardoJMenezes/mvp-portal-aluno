@@ -56,6 +56,10 @@ public class MontagemDaProva {
                     case PorId porId -> daProvaOuDoAcervo(porId.questaoId(), atuais);
                 };
 
+                if (questao.isSomatoria()) {
+                    throw new RegraDeNegocio("a questão é de somatória, e somatória por enquanto só existe nas "
+                            + "questões do curso, não em simulado.");
+                }
                 for (var ja : prova) {
                     if (ja.getId().equals(questao.getId())) {
                         throw new RegraDeNegocio(

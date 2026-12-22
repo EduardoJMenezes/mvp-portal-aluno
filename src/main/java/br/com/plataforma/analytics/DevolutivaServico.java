@@ -12,8 +12,8 @@ import br.com.plataforma.contas.Usuario;
 import br.com.plataforma.estrutura.EstruturaServico;
 import br.com.plataforma.exercicios.ExerciciosServico;
 import br.com.plataforma.exercicios.RespostaDeExercicio;
-import br.com.plataforma.questoes.Letra;
 import br.com.plataforma.questoes.Questao;
+import br.com.plataforma.questoes.Somatoria;
 import br.com.plataforma.simulados.Simulado;
 import br.com.plataforma.simulados.SimuladosServico;
 import br.com.plataforma.simulados.Situacao;
@@ -83,7 +83,7 @@ public class DevolutivaServico {
      * passou a valer para o aluno — na aula, quando respondeu; no simulado, quando ele fechou.
      * {@code itemId} é da aula; {@code simuladoId}, {@code prova} e {@code numero}, do simulado.
      */
-    record RespostaAvaliada(Integer alunoId, Integer questaoId, boolean correta, Origem origem, Letra marcada,
+    record RespostaAvaliada(Integer alunoId, Integer questaoId, boolean correta, Origem origem, String marcada,
             Instant quando, Integer itemId, Integer simuladoId, String prova, Integer numero) {}
 
     /**
@@ -101,7 +101,7 @@ public class DevolutivaServico {
         em.createQuery("select r from RespostaDeExercicio r where r.alunoId in :alunos", RespostaDeExercicio.class)
                 .setParameter("alunos", alunos).getResultList()
                 .forEach(r -> saida.add(new RespostaAvaliada(r.getAlunoId(), r.getQuestaoId(), r.isCorreta(), Origem.AULA,
-                        r.getAlternativaMarcada(), r.getRespondidoEm(), r.getItemId(), null, null, null)));
+                        r.marcada(), r.getRespondidoEm(), r.getItemId(), null, null, null)));
 
         var tentativas = em.createQuery("""
                 select distinct t from Tentativa t left join fetch t.respostas
@@ -115,9 +115,9 @@ public class DevolutivaServico {
             }
             var entregue = t.consolidar(agora) || encerrado;
             var certas = new HashSet<Integer>();
-            var marcadas = new HashMap<Integer, Letra>();
+            var marcadas = new HashMap<Integer, String>();
             t.getRespostas().forEach(r -> {
-                marcadas.put(r.getQuestaoId(), r.getAlternativaMarcada());
+                marcadas.put(r.getQuestaoId(), r.getAlternativaMarcada().name());
                 if (r.isCorreta()) {
                     certas.add(r.getQuestaoId());
                 }
@@ -416,10 +416,10 @@ public class DevolutivaServico {
         return montar(respostasDe(List.of(aluno.getId()), false, agora), null, agora);
     }
 
-    /** Uma questão da aula como a turma respondeu: {@code distribuicao} diz quantos marcaram cada letra. */
+    /** Uma questão da aula como a turma respondeu: {@code distribuicao} diz quantos marcaram cada letra (ou cada item, na somatória). */
     public record QuestaoDaAula(
             Integer itemId, String item, String modulo, Integer questaoId, String resumo, String topico,
-            Letra gabarito, int respostas, int acertos, double percentual, Map<Letra, Integer> distribuicao) {}
+            String gabarito, int respostas, int acertos, double percentual, Map<String, Integer> distribuicao) {}
 
     /** {@code alunos}: quantos estão na turma; {@code responderam}: quantos têm ao menos uma resposta. */
     public record DevolutivaDaTurma(
@@ -453,13 +453,16 @@ public class DevolutivaServico {
         for (var l : lugares) {
             var doItem = marcadas.getOrDefault(l.item().id(), List.of());
             var acertos = (int) doItem.stream().filter(ExerciciosServico.Resposta::correta).count();
-            var distribuicao = new java.util.TreeMap<Letra, Integer>();
-            doItem.forEach(r -> distribuicao.merge(r.marcada(), 1, Integer::sum));
             var q = em.find(Questao.class, l.item().questao().questaoId());
+            var distribuicao = new java.util.TreeMap<String, Integer>();
+            doItem.stream().flatMap(r -> Somatoria.eNumero(r.marcada())
+                            ? Somatoria.itens(Integer.parseInt(r.marcada())).stream().map(i -> Somatoria.escrita(Somatoria.valor(i)))
+                            : java.util.stream.Stream.of(r.marcada()))
+                    .forEach(marcado -> distribuicao.merge(marcado, 1, Integer::sum));
             var e = etiquetas.get(l.item().questao().questaoId());
             questoes.add(new QuestaoDaAula(l.item().id(), l.item().nome(), l.modulo(), l.item().questao().questaoId(),
                     l.item().questao().resumo(), e == null ? null : (e.subassunto() != null ? e.subassunto() : e.assunto()),
-                    q == null ? null : q.getGabarito(), doItem.size(), acertos,
+                    q == null ? null : q.gabaritoEscrito(), doItem.size(), acertos,
                     AnalyticsServico.percentual(acertos, doItem.size()), distribuicao));
         }
         // As mais erradas primeiro; as que ninguém respondeu ainda vão para o fim.

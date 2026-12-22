@@ -11,6 +11,8 @@ import br.com.plataforma.estrutura.EstruturaServico;
 import br.com.plataforma.estrutura.Item;
 import br.com.plataforma.estrutura.SubModulo;
 import br.com.plataforma.questoes.Letra;
+import br.com.plataforma.questoes.Questao;
+import br.com.plataforma.questoes.Somatoria;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.HashSet;
@@ -54,12 +56,15 @@ public class ExerciciosServico {
      * {@code comentarios}: por letra, por que cada alternativa está certa ou errada — o aluno lê o
      * da que marcou. {@code gabaritoNoFim}: a correção espera a última questão do sub-módulo, e
      * {@code faltam} diz quantas ainda faltam (zero: já saiu).
+     *
+     * <p>Na {@code somatoria}, as alternativas são os itens, pelo valor ("01", "02", "04"…), e
+     * {@code marcada} e {@code gabarito} são somas ("11", "15"): vale tudo ou nada.
      */
     public record Exercicio(
             Integer itemId, String nome, Integer questaoId, String enunciado,
-            Map<Letra, String> alternativas, boolean respondida, Letra marcada, Boolean correta,
-            String respondidoEm, Letra gabarito, String resolucaoComentada,
-            AcessoServico.VideoDescrito resolucao, Map<Letra, String> comentarios,
+            boolean somatoria, Map<String, String> alternativas, boolean respondida, String marcada, Boolean correta,
+            String respondidoEm, String gabarito, String resolucaoComentada,
+            AcessoServico.VideoDescrito resolucao, Map<String, String> comentarios,
             boolean gabaritoNoFim, Integer faltam) {}
 
     /** A questão da linha. O professor vê tudo, como prévia; o aluno, o que a resposta dele liberou. */
@@ -84,6 +89,26 @@ public class ExerciciosServico {
         var item = exigirLinha(ident, itemId, agora);
         var questao = item.getQuestao();
 
+        var soma = questao.isSomatoria() ? somaMarcada(questao, alternativa) : null;
+        var letra = questao.isSomatoria() ? null : letraMarcada(questao, alternativa);
+        var correta = questao.isSomatoria() ? soma.equals(questao.getGabaritoSoma()) : letra == questao.getGabarito();
+        if (respostas.findByItemIdAndAlunoId(itemId, ident.usuarioId()).isPresent()) {
+            throw jaRespondida();
+        }
+
+        RespostaDeExercicio resposta;
+        try {
+            resposta = respostas.saveAndFlush(new RespostaDeExercicio(itemId, ident.usuarioId(),
+                    questao.getId(), letra, soma, correta, agora));
+        } catch (DataIntegrityViolationException doisCliques) {
+            // O unique do banco é quem garante a regra quando dois pedidos chegam juntos.
+            throw jaRespondida();
+        }
+        var faltam = faltam(ident, item, agora);
+        return montar(item, resposta, faltam == null || faltam == 0, faltam);
+    }
+
+    private static Letra letraMarcada(Questao questao, String alternativa) {
         var texto = alternativa == null ? "" : alternativa.strip().toUpperCase(Locale.ROOT);
         Letra letra;
         try {
@@ -94,20 +119,18 @@ public class ExerciciosServico {
         if (!questao.tem(letra)) {
             throw new RegraDeNegocio("Esta questão não tem a alternativa %s.".formatted(letra));
         }
-        if (respostas.findByItemIdAndAlunoId(itemId, ident.usuarioId()).isPresent()) {
-            throw jaRespondida();
-        }
+        return letra;
+    }
 
-        RespostaDeExercicio resposta;
-        try {
-            resposta = respostas.saveAndFlush(new RespostaDeExercicio(itemId, ident.usuarioId(),
-                    questao.getId(), letra, letra == questao.getGabarito(), agora));
-        } catch (DataIntegrityViolationException doisCliques) {
-            // O unique do banco é quem garante a regra quando dois pedidos chegam juntos.
-            throw jaRespondida();
+    /** A soma dos itens que ele marcou. Tem que ser uma soma possível com os itens da questão. */
+    private static Integer somaMarcada(Questao questao, String texto) {
+        var soma = Somatoria.eNumero(texto) ? Integer.parseInt(texto.strip()) : 0;
+        var maxima = questao.getAlternativas().stream().mapToInt(a -> Somatoria.valor(a.getLetra())).sum();
+        if (soma < 1 || soma > maxima) {
+            throw new RegraDeNegocio("Marque pelo menos um item: a resposta é a soma deles, de 01 a %s."
+                    .formatted(Somatoria.escrita(maxima)));
         }
-        var faltam = faltam(ident, item, agora);
-        return montar(item, resposta, faltam == null || faltam == 0, faltam);
+        return soma;
     }
 
     // --- o gabarito no fim -------------------------------------------------------
@@ -179,20 +202,20 @@ public class ExerciciosServico {
         return saida;
     }
 
-    public record Resposta(Integer alunoId, Integer itemId, boolean correta, Instant respondidoEm, Letra marcada) {}
+    public record Resposta(Integer alunoId, Integer itemId, boolean correta, Instant respondidoEm, String marcada) {}
 
     /** As respostas de um aluno nestes itens, com a data: é a linha do tempo dele no curso. */
     @Transactional(readOnly = true)
     public List<Resposta> respostasDoAluno(Integer alunoId, Collection<Integer> itens) {
         return itens.isEmpty() ? List.of() : respostas.findByAlunoIdAndItemIdIn(alunoId, itens).stream()
-                .map(r -> new Resposta(r.getAlunoId(), r.getItemId(), r.isCorreta(), r.getRespondidoEm(), r.getAlternativaMarcada())).toList();
+                .map(r -> new Resposta(r.getAlunoId(), r.getItemId(), r.isCorreta(), r.getRespondidoEm(), r.marcada())).toList();
     }
 
     /** As respostas de todos os alunos nestes itens: é o que o progresso da turma conta. */
     @Transactional(readOnly = true)
     public List<Resposta> respostasNosItens(Collection<Integer> itens) {
         return itens.isEmpty() ? List.of() : respostas.findByItemIdIn(itens).stream()
-                .map(r -> new Resposta(r.getAlunoId(), r.getItemId(), r.isCorreta(), r.getRespondidoEm(), r.getAlternativaMarcada())).toList();
+                .map(r -> new Resposta(r.getAlunoId(), r.getItemId(), r.isCorreta(), r.getRespondidoEm(), r.marcada())).toList();
     }
 
     private static RegraDeNegocio jaRespondida() {
@@ -213,18 +236,17 @@ public class ExerciciosServico {
 
     private static Exercicio montar(Item item, RespostaDeExercicio resposta, boolean revelar, Integer faltam) {
         var q = item.getQuestao();
-        var alternativas = new LinkedHashMap<Letra, String>();
-        q.getAlternativas().forEach(a -> alternativas.put(a.getLetra(), a.getTexto()));
-        return new Exercicio(item.getId(), item.getNome(), q.getId(), q.getEnunciado(), alternativas,
+        return new Exercicio(item.getId(), item.getNome(), q.getId(), q.getEnunciado(),
+                q.isSomatoria(), q.alternativasPorRotulo(),
                 resposta != null,
-                resposta == null ? null : resposta.getAlternativaMarcada(),
+                resposta == null ? null : resposta.marcada(),
                 resposta == null || !revelar ? null : resposta.isCorreta(),
                 resposta == null ? null : Relogio.iso(resposta.getRespondidoEm()),
-                revelar ? q.getGabarito() : null,
+                revelar ? q.gabaritoEscrito() : null,
                 revelar ? q.getResolucaoComentada() : null,
                 // Quem respondeu ganhou a resolução: não passa de novo pela pergunta "pode assistir?".
                 revelar && q.getVideo() != null ? AcessoServico.descrever(q.getVideo(), true) : null,
-                revelar ? q.comentarios() : Map.of(),
+                revelar ? q.comentariosPorRotulo() : Map.of(),
                 faltam != null, faltam);
     }
 }

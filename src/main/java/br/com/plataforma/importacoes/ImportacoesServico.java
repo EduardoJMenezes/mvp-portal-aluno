@@ -12,6 +12,7 @@ import br.com.plataforma.questoes.FigurasServico;
 import br.com.plataforma.questoes.Letra;
 import br.com.plataforma.questoes.Questao;
 import br.com.plataforma.questoes.QuestoesServico;
+import br.com.plataforma.questoes.Somatoria;
 import br.com.plataforma.rascunhos.RascunhosServico;
 import br.com.plataforma.simulados.MontagemDaProva;
 import br.com.plataforma.simulados.Simulado;
@@ -584,7 +585,7 @@ public class ImportacoesServico {
 
     public record QuestaoRevisada(
             Integer ordem, Integer numeroNoDocumento, Integer questaoId, String enunciado,
-            Map<Letra, String> alternativas, Letra gabarito, String resolucaoComentada,
+            Map<String, String> alternativas, String gabarito, String resolucaoComentada,
             boolean imagemPendente, List<br.com.plataforma.taxonomia.Etiqueta> classificacao,
             List<String> avisos, List<Integer> figuras) {}
 
@@ -621,8 +622,7 @@ public class ImportacoesServico {
                 continue;
             }
             var q = conjunto.questoes().get(n);
-            var alternativas = new LinkedHashMap<Letra, String>();
-            q.getAlternativas().forEach(a -> alternativas.put(a.getLetra(), a.getTexto()));
+            var alternativas = q.alternativasPorRotulo();
             var leitura = porQuestao.getOrDefault(q.getId(), Map.of());
 
             var textos = new ArrayList<String>(alternativas.values());
@@ -630,7 +630,7 @@ public class ImportacoesServico {
             textos.add(q.getResolucaoComentada());
 
             questoes.add(new QuestaoRevisada(ordem, inteiro(leitura.get("numero")), q.getId(),
-                    q.getEnunciado(), alternativas, q.getGabarito(), q.getResolucaoComentada(),
+                    q.getEnunciado(), alternativas, q.gabaritoEscrito(), q.getResolucaoComentada(),
                     q.isImagemPendente(), etiquetas.apply(q),
                     avisosUteis(leitura), FigurasServico.citadas(textos.toArray(String[]::new))));
         }
@@ -696,7 +696,8 @@ public class ImportacoesServico {
      * Monta, a partir dos blocos do documento, a questão que as regras não fecharam.
      *
      * <p>{@code enunciado} e {@code resolucao} são faixas de blocos ("12-18"); {@code alternativas}
-     * é uma faixa de cinco blocos, um por letra, ou uma faixa por letra.
+     * é uma faixa de cinco blocos, um por letra, ou uma faixa por letra. Na somatória (o gabarito é
+     * um número), um bloco por item, ou uma faixa por item ("01", "02", "04"…).
      */
     @Transactional
     public QuestaoCompletada completarQuestao(Identidade ident, Integer importacaoId, int numero,
@@ -719,7 +720,7 @@ public class ImportacoesServico {
                     "A questão %d já está no rascunho; ajuste com editar_questao.".formatted(numero));
         }
 
-        var faixas = faixasDasAlternativas(alternativas);
+        var faixas = faixasDasAlternativas(alternativas, Somatoria.eNumero(gabarito));
         var textosDasLetras = new LinkedHashMap<String, String>();
         faixas.forEach((letra, faixa) ->
                 textosDasLetras.put(letra, blocos(importacao, faixa, Rotulos.ALTERNATIVA)));
@@ -769,7 +770,7 @@ public class ImportacoesServico {
 
     /** Uma faixa de quatro ou cinco blocos (de A a D, ou até a E), ou uma faixa por letra. */
     @SuppressWarnings("unchecked")
-    static Map<String, String> faixasDasAlternativas(Object alternativas) {
+    static Map<String, String> faixasDasAlternativas(Object alternativas, boolean somatoria) {
         var faixas = new LinkedHashMap<String, String>();
         if (alternativas instanceof Map<?, ?> mapa) {
             mapa.forEach((letra, faixa) -> faixas.put(
@@ -777,12 +778,17 @@ public class ImportacoesServico {
             return faixas;
         }
         var indices = Faixa.interpretar(String.valueOf(alternativas)).stream().sorted().toList();
-        if (indices.size() != Questao.OBRIGATORIAS.size() && indices.size() != Letra.values().length) {
+        if (somatoria && (indices.size() < Somatoria.MINIMO_DE_ITENS || indices.size() > Letra.values().length)) {
+            throw new RegraDeNegocio("Uma faixa só de itens da somatória precisa ter de dois a sete blocos, um por item.");
+        }
+        if (!somatoria && indices.size() != Questao.OBRIGATORIAS.size()
+                && indices.size() != Letra.DE_MULTIPLA_ESCOLHA.size()) {
             throw new RegraDeNegocio(
                     "Uma faixa só de alternativas precisa ter quatro blocos (A a D) ou cinco (A a E).");
         }
         for (int n = 0; n < indices.size(); n++) {
-            faixas.put(Letra.values()[n].name(), String.valueOf(indices.get(n)));
+            var letra = Letra.values()[n];
+            faixas.put(somatoria ? Somatoria.escrita(Somatoria.valor(letra)) : letra.name(), String.valueOf(indices.get(n)));
         }
         return faixas;
     }
@@ -827,10 +833,6 @@ public class ImportacoesServico {
         return textos(leitura.get("avisos")).stream()
                 .filter(a -> !a.startsWith("Não fechou"))
                 .toList();
-    }
-
-    static Letra letraDe(String texto) {
-        return Letra.valueOf(String.valueOf(texto).strip().toUpperCase(Locale.ROOT));
     }
 
     /**

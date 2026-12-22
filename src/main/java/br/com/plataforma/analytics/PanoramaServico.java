@@ -8,7 +8,6 @@ import br.com.plataforma.comum.Identidade;
 import br.com.plataforma.contas.ContasServico;
 import br.com.plataforma.contas.Usuario;
 import br.com.plataforma.progresso.ProgressoServico;
-import br.com.plataforma.questoes.Letra;
 import br.com.plataforma.questoes.Questao;
 import br.com.plataforma.simulados.Simulado;
 import br.com.plataforma.simulados.SimuladosServico;
@@ -302,7 +301,7 @@ public class PanoramaServico {
     // --- o material da análise geral -----------------------------------------------
 
     /** Um erro em que ele marcou uma alternativa, com o que o professor escreveu para ela. */
-    public record ErroNoPonto(Integer questaoId, String onde, String enunciado, Letra marcada, Letra gabarito,
+    public record ErroNoPonto(Integer questaoId, String onde, String enunciado, String marcada, String gabarito,
             @JsonInclude(JsonInclude.Include.NON_NULL) String comentarioDaMarcada,
             @JsonInclude(JsonInclude.Include.NON_NULL) String comentarioDaCorreta) {}
 
@@ -316,7 +315,7 @@ public class PanoramaServico {
             int emBranco, List<String> emBrancoEm, List<ErroNoPonto> exemplos) {}
 
     /** Uma das vezes em que ele respondeu a mesma questão. {@code marcada} nula: deixou em branco. */
-    public record Vez(String onde, Letra marcada, boolean acertou) {}
+    public record Vez(String onde, String marcada, boolean acertou) {}
 
     /**
      * A mesma questão respondida mais de uma vez, da primeira para a última. {@code leitura}:
@@ -419,13 +418,13 @@ public class PanoramaServico {
                     var exemplos = marcados.getOrDefault(par.getKey(), Map.of()).values().stream()
                             // A questão que saiu do acervo continua na conta, mas não há o que dizer dela.
                             .filter(r -> questoes.containsKey(r.questaoId()))
-                            .sorted(Comparator.comparing((RespostaAvaliada r) -> !questoes.get(r.questaoId()).comentarios().containsKey(r.marcada()))
+                            .sorted(Comparator.comparing((RespostaAvaliada r) -> questoes.get(r.questaoId()).comentarioDaMarcada(r.marcada()) == null)
                                     .thenComparing(POR_DATA.reversed()))
                             .limit(Math.min(EXEMPLOS_POR_PONTO, espaco[0]))
                             .map(r -> {
                                 var q = questoes.get(r.questaoId());
                                 return new ErroNoPonto(q.getId(), onde.apply(r), AnaliseServico.emUmaLinha(q.getEnunciado()), r.marcada(),
-                                        q.getGabarito(), q.comentarios().get(r.marcada()), q.comentarios().get(q.getGabarito()));
+                                        q.gabaritoEscrito(), q.comentarioDaMarcada(r.marcada()), q.comentarioDaCorreta());
                             }).toList();
                     espaco[0] -= exemplos.size();
                     var e = etiquetas.values().stream()
@@ -442,7 +441,7 @@ public class PanoramaServico {
 
         var comQuestao = repetidas.stream().filter(par -> questoes.containsKey(par.getKey())).toList();
         var semComentario = (int) respostas.stream().filter(r -> !r.correta() && r.marcada() != null)
-                .filter(r -> !questoes.containsKey(r.questaoId()) || !questoes.get(r.questaoId()).comentarios().containsKey(r.marcada()))
+                .filter(r -> !questoes.containsKey(r.questaoId()) || questoes.get(r.questaoId()).comentarioDaMarcada(r.marcada()) == null)
                 .count();
         var lidas = comQuestao.stream().map(par -> {
             var vezes = par.getValue();

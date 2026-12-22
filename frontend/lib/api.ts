@@ -214,6 +214,8 @@ export type Exercicio = {
   nome: string;
   questao_id: number;
   enunciado: string;
+  /** Somatória: as alternativas são os itens ("01", "02", "04"…), e `marcada` e `gabarito`, somas ("15"). */
+  somatoria: boolean;
   alternativas: Record<string, string>;
   respondida: boolean;
   marcada: string | null;

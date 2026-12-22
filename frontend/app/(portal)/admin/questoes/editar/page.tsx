@@ -3,12 +3,12 @@
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState, type FormEvent } from "react";
 import type { VideoNoCampo } from "@/components/CampoDeVideo";
-import { CamposDaQuestao, Previa, VAZIO, alternativasPreenchidas, comentariosPreenchidos, type Formulario } from "@/components/FormularioDaQuestao";
+import { CamposDaQuestao, Previa, VAZIO, alternativasPreenchidas, comentariosPreenchidos, faltaNaQuestao, rotulosDo, type Formulario } from "@/components/FormularioDaQuestao";
 import { proximoNome } from "@/components/curso/AdicionarQuestao";
 import { Aviso, Botao, BotaoLink, Campo, Cartao, Carregando, LinkNoTexto, Pagina, Revelar, TituloDeSecao, useConfirmar } from "@/components/ui";
 import { api, useDados, type Assunto, type QuestaoDetalhada } from "@/lib/api";
 import { plural } from "@/lib/formato";
-import { LETRAS } from "@/lib/rotulos";
+import { emOrdem, eSoma } from "@/lib/somatoria";
 
 export default function PaginaDoEditor() {
   return (
@@ -23,6 +23,7 @@ function doDetalhe(q: QuestaoDetalhada, assuntos: Assunto[]): Formulario {
   const assunto = assuntos.find((a) => a.nome === etiqueta?.assunto);
   return {
     enunciado: q.enunciado,
+    somatoria: eSoma(q.gabarito),
     alternativas: { ...VAZIO.alternativas, ...q.alternativas },
     comentarios: { ...VAZIO.comentarios, ...(q.comentarios ?? {}) },
     gabarito: q.gabarito ?? "",
@@ -95,19 +96,20 @@ function Editor() {
     setErro("");
     setAviso("");
     setCriada("");
-    if (!form.gabarito) return setErro("Marque o gabarito.");
-    if (!form.alternativas[form.gabarito]?.trim()) return setErro(`O gabarito é a ${form.gabarito}, mas a alternativa ${form.gabarito} está em branco.`);
+    const falta = faltaNaQuestao(form, publicada);
+    if (falta) return setErro(falta);
     // Mexer no que o aluno lê, numa questão que já tem resposta, pede um "tem certeza".
     const respostas = questao.dados?.respostas ?? 0;
-    const removidas = LETRAS.filter((l) => original.alternativas[l]?.trim() && !form.alternativas[l]?.trim());
-    const mexeNoQueOAlunoLe = form.enunciado !== original.enunciado || form.gabarito !== original.gabarito || LETRAS.some((l) => form.alternativas[l] !== original.alternativas[l]);
+    const rotulos = rotulosDo(form);
+    const removidas = rotulos.filter((l) => original.alternativas[l]?.trim() && !form.alternativas[l]?.trim());
+    const mexeNoQueOAlunoLe = form.enunciado !== original.enunciado || form.gabarito !== original.gabarito || rotulos.some((l) => (form.alternativas[l] ?? "") !== (original.alternativas[l] ?? ""));
     if (id && respostas > 0 && mexeNoQueOAlunoLe) {
       const sim = await confirmar({
         titulo: "Corrigir uma questão já respondida?",
         texto:
           `${plural(respostas, "resposta já foi dada", "respostas já foram dadas")} a esta questão.` +
           (form.gabarito !== original.gabarito ? ` O acerto de cada uma é refeito com o gabarito ${form.gabarito}.` : "") +
-          (removidas.length ? ` Quem marcou a ${removidas.join(" ou a ")} fica sem resposta nela.` : "") +
+          (removidas.length && !form.somatoria ? ` Quem marcou a ${removidas.join(" ou a ")} fica sem resposta nela.` : "") +
           " O aluno não é avisado.",
         confirmar: "Salvar correção",
       });
@@ -118,7 +120,7 @@ function Editor() {
       if (!id) {
         const nova = {
           enunciado: form.enunciado,
-          alternativas: alternativasPreenchidas(form.alternativas),
+          alternativas: alternativasPreenchidas(form),
           gabarito: form.gabarito,
           dificuldade: form.dificuldade,
           assunto: nomeDoAssunto || undefined,
@@ -150,7 +152,7 @@ function Editor() {
       const mudancas: Record<string, unknown> = {};
       if (form.enunciado !== original.enunciado) mudancas.enunciado = form.enunciado;
       // A E apagada vai vazia de propósito: é assim que o backend a tira da questão.
-      if (LETRAS.some((l) => form.alternativas[l] !== original.alternativas[l])) mudancas.alternativas = form.alternativas;
+      if (rotulos.some((l) => (form.alternativas[l] ?? "") !== (original.alternativas[l] ?? ""))) mudancas.alternativas = form.somatoria ? alternativasPreenchidas(form, original) : form.alternativas;
       if (form.gabarito !== original.gabarito) mudancas.gabarito = form.gabarito;
       if (form.dificuldade !== original.dificuldade) mudancas.dificuldade = form.dificuldade;
       if (form.imagem_pendente !== original.imagem_pendente) mudancas.imagem_pendente = form.imagem_pendente;
@@ -162,7 +164,7 @@ function Editor() {
       if (form.resolucao_comentada !== original.resolucao_comentada) mudancas.resolucao_comentada = form.resolucao_comentada;
       // Só as letras cujo comentário mudou; vazio tira. A letra sem alternativa fica de fora.
       const comentarios = Object.fromEntries(
-        LETRAS.filter((l) => form.alternativas[l]?.trim() && form.comentarios[l].trim() !== original.comentarios[l].trim()).map((l) => [l, form.comentarios[l].trim()]),
+        rotulos.filter((l) => form.alternativas[l]?.trim() && (form.comentarios[l] ?? "").trim() !== (original.comentarios[l] ?? "").trim()).map((l) => [l, (form.comentarios[l] ?? "").trim()]),
       );
       if (Object.keys(comentarios).length) mudancas.comentarios = comentarios;
       if (!Object.keys(mudancas).length) {
@@ -284,7 +286,7 @@ function Editor() {
               </Campo>
             </Cartao>
           )}
-          <CamposDaQuestao form={form} setForm={setForm} assuntos={assuntos.dados ?? []} publicada={publicada} video={video} setVideo={setVideo} enunciadoRef={enunciado} />
+          <CamposDaQuestao form={form} setForm={setForm} assuntos={assuntos.dados ?? []} publicada={publicada} podeSerSomatoria={!id} video={video} setVideo={setVideo} enunciadoRef={enunciado} />
 
           {erro && <Aviso tom="erro">{erro}</Aviso>}
           {aviso && <Aviso tom="sucesso">{aviso}</Aviso>}
@@ -332,7 +334,8 @@ function Correcoes({ mudancas }: { mudancas: QuestaoDetalhada["historico"] }) {
 function Figuras({ questao, aoAnexar, somenteVer = false }: { questao: QuestaoDetalhada; aoAnexar: () => void; somenteVer?: boolean }) {
   const [arquivo, setArquivo] = useState<File | null>(null);
   const [parte, setParte] = useState("ENUNCIADO");
-  const [letra, setLetra] = useState("A");
+  const rotulos = emOrdem(questao.alternativas).map(([rotulo]) => rotulo);
+  const [letra, setLetra] = useState(rotulos[0] ?? "A");
   const [erro, setErro] = useState("");
   const [enviando, setEnviando] = useState(false);
 
@@ -378,8 +381,8 @@ function Figuras({ questao, aoAnexar, somenteVer = false }: { questao: QuestaoDe
           <option value="RESOLUCAO">Resolução</option>
         </select>
         {parte === "ALTERNATIVA" && (
-          <select aria-label="Letra da alternativa" value={letra} onChange={(e) => setLetra(e.target.value)} className="campo w-auto">
-            {LETRAS.map((l) => (
+          <select aria-label="Qual alternativa" value={letra} onChange={(e) => setLetra(e.target.value)} className="campo w-auto">
+            {rotulos.map((l) => (
               <option key={l} value={l}>{l}</option>
             ))}
           </select>

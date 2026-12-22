@@ -355,10 +355,10 @@ public class RascunhosServico {
     public record VideoDoItem(String vimeoId, String titulo) {}
 
     public record QuestaoDoRascunho(
-            Integer questaoId, String enunciado, Map<Letra, String> alternativas, Letra gabarito,
+            Integer questaoId, String enunciado, Map<String, String> alternativas, String gabarito,
             boolean completa, String resolucaoComentada,
             br.com.plataforma.questoes.Dificuldade dificuldade, List<Etiqueta> classificacao,
-            boolean imagemPendente, VideoDoItem video, Map<Letra, String> comentarios) {}
+            boolean imagemPendente, VideoDoItem video, Map<String, String> comentarios) {}
 
     /** {@code aulas}: onde a questão também está no curso. */
     public record QuestaoNaProva(
@@ -399,10 +399,8 @@ public class RascunhosServico {
 
         var daProposta = questoesDoRascunho(r.getId());
         var descritas = daProposta.stream().map(q -> {
-            var alternativas = new LinkedHashMap<Letra, String>();
-            q.getAlternativas().forEach(a -> alternativas.put(a.getLetra(), a.getTexto()));
-            return new QuestaoDoRascunho(q.getId(), q.getEnunciado(), alternativas,
-                    q.getAlternativas().isEmpty() ? null : q.getGabarito(),
+            return new QuestaoDoRascunho(q.getId(), q.getEnunciado(), q.alternativasPorRotulo(),
+                    q.getAlternativas().isEmpty() ? null : q.gabaritoEscrito(),
                     q.completa(),
                     q.getResolucaoComentada(), q.getDificuldade(), questoes.etiquetasDa(q),
                     q.isImagemPendente(),
@@ -410,7 +408,7 @@ public class RascunhosServico {
                             ? null
                             : new VideoDoItem(q.getVideo().getVimeoId(), q.getVideo().getTitulo()),
                     // Quem aprova o rascunho lê o que o aluno vai ler ao errar.
-                    q.comentarios());
+                    q.comentariosPorRotulo());
         }).toList();
 
         var s = simuladoDoRascunho(r.getId());
