@@ -3,9 +3,9 @@
 import { useSearchParams } from "next/navigation";
 import { Suspense } from "react";
 import { PorAssunto, ResumoDaDevolutiva } from "@/components/Devolutiva";
-import { Aviso, BotaoLink, Cartao, Estado, Etiqueta, LinkNoTexto, Pagina, TituloDeSecao, Vazio } from "@/components/ui";
+import { Aviso, BotaoLink, Cartao, Estado, Etiqueta, LinkDeTitulo, LinkNoTexto, Pagina, Progresso, TituloDeSecao, Vazio } from "@/components/ui";
 import { api, useDados, type QuestaoDaAulaNaTurma } from "@/lib/api";
-import { plural, porcento } from "@/lib/formato";
+import { emBrasilia, haQuantoTempo, plural, porcento } from "@/lib/formato";
 import { LETRAS } from "@/lib/rotulos";
 import { entraNaSoma, eSoma, ITENS } from "@/lib/somatoria";
 import { TextoFormatado } from "@/lib/texto";
@@ -28,7 +28,7 @@ function DesempenhoDaTurma() {
       titulo={dados.dados ? `Desempenho · ${dados.dados.turma}` : "Desempenho da turma"}
       legenda="Onde a turma acerta e onde erra, juntando as questões das aulas e os simulados entregues."
       voltar={{ href: "/admin/turmas/", rotulo: "Turmas" }}
-      acoes={<BotaoLink href={`/admin/alunos/?turma=${turma}`}>Ver aluno por aluno</BotaoLink>}
+      acoes={<BotaoLink href={`/admin/alunos/?turma=${turma}`}>Alunos da turma</BotaoLink>}
     >
       <Estado {...dados} linhas={4}>
         {(d) => {
@@ -61,6 +61,8 @@ function DesempenhoDaTurma() {
                 )}
               </section>
 
+              <AlunoPorAluno turma={turma} />
+
               <section className="flex flex-col gap-3" aria-labelledby="titulo-questoes">
                 <TituloDeSecao>
                   <span id="titulo-questoes">Questões das aulas</span>
@@ -86,6 +88,50 @@ function DesempenhoDaTurma() {
         }}
       </Estado>
     </Pagina>
+  );
+}
+
+/** Quanto do curso desta turma cada aluno já fez. Vem à parte: se falhar, o resto da tela continua de pé. */
+function AlunoPorAluno({ turma }: { turma: number }) {
+  const progresso = useDados(() => api.progressoDaTurma(turma), [turma]);
+  return (
+    <section className="flex flex-col gap-3" aria-labelledby="titulo-alunos">
+      <TituloDeSecao>
+        <span id="titulo-alunos">Aluno por aluno</span>
+      </TituloDeSecao>
+      <Estado {...progresso} linhas={2}>
+        {(d) =>
+          d.total === 0 ? (
+            <Vazio titulo="O curso desta turma ainda está vazio">Quando houver aulas ou questões publicadas, o progresso de cada aluno aparece aqui.</Vazio>
+          ) : (
+            <>
+              <p className="-mt-1 text-[15px] text-suave">
+                Quanto cada um já fez do curso desta turma, que tem hoje {plural(d.total, "item publicado", "itens publicados")}.
+              </p>
+              <Cartao>
+                <ul className="divide-y divide-borda">
+                  {d.alunos.map((a) => (
+                    <li key={a.id} className="grid gap-x-4 gap-y-1.5 px-4 py-3 text-sm sm:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_minmax(0,1fr)] sm:items-center">
+                      <LinkDeTitulo href={`/admin/alunos/?aluno=${a.id}`}>{a.nome}</LinkDeTitulo>
+                      <div className="flex flex-col gap-1">
+                        <span className="flex items-baseline justify-between gap-2 tabular-nums">
+                          <span className="font-medium text-tinta">{a.concluidos} de {a.total}</span>
+                          <span className="text-[13px] text-suave">{porcento(a.total ? (a.concluidos / a.total) * 100 : 0)}</span>
+                        </span>
+                        <Progresso feitos={a.concluidos} total={a.total} rotulo={`Progresso de ${a.nome} no curso`} />
+                      </div>
+                      <span className="text-[13px] text-suave" title={a.ultima_atividade ? emBrasilia(a.ultima_atividade) : undefined}>
+                        {a.ultima_atividade ? `Última atividade ${haQuantoTempo(a.ultima_atividade)}` : "Ainda não começou"}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </Cartao>
+            </>
+          )
+        }
+      </Estado>
+    </section>
   );
 }
 

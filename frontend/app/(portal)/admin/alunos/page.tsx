@@ -13,7 +13,7 @@ import { Menu } from "@/components/Menu";
 import { AssuntosAoLadoDosColegas, EvolucaoNosSimulados, NumerosDoPanorama } from "@/components/PanoramaDoAluno";
 import { OndeRevisar } from "@/components/Resultado";
 import { Anel } from "@/components/Resultado";
-import { Abas, Aviso, Botao, BotaoLink, Campo, Cartao, Estado, Etiqueta, LinkDeTitulo, Pagina, Progresso, SegredoUmaVez, TituloDeSecao, Vazio, useConfirmar } from "@/components/ui";
+import { Abas, Aviso, Botao, BotaoLink, Campo, Cartao, Estado, Etiqueta, LinkDeTitulo, Pagina, SegredoUmaVez, TituloDeSecao, Vazio, useConfirmar } from "@/components/ui";
 import { api, useDados, type AlunoNaBusca } from "@/lib/api";
 import { dia, emBrasilia, haQuantoTempo, paraCampoDataHora, plural } from "@/lib/formato";
 
@@ -34,8 +34,8 @@ const SEM_TURMA = "sem";
 const COLUNAS = "gap-x-4 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1.1fr)_minmax(0,1.4fr)_minmax(0,1fr)_9.5rem]";
 
 /**
- * Todos os alunos da plataforma, com ou sem turma. Com uma turma no filtro, a mesma tabela vira a
- * tela da turma: matricular, tirar da turma e quanto cada um já fez do curso dela.
+ * Todos os alunos da plataforma, com ou sem turma. O filtro só muda quem aparece: título, botões e
+ * colunas são sempre os mesmos. O que é da turma inteira mora no desempenho dela.
  */
 function BuscaDeAlunos() {
   const router = useRouter();
@@ -43,9 +43,6 @@ function BuscaDeAlunos() {
   const turmaId = filtro && filtro !== SEM_TURMA ? Number(filtro) : null;
   const alunos = useDados(() => api.alunos());
   const turmas = useDados(() => api.turmas());
-  // O progresso vem à parte e só com uma turma: se falhar, a lista de alunos continua de pé.
-  const progresso = useDados(() => (turmaId ? api.progressoDaTurma(turmaId).catch(() => null) : Promise.resolve(null)), [turmaId]);
-  const noCurso = new Map(progresso.dados?.alunos.map((a) => [a.id, a]));
   const turma = turmas.dados?.find((t) => t.id === turmaId);
   const [busca, setBusca] = useState("");
   const [segredo, setSegredo] = useState<Segredo | null>(null);
@@ -110,15 +107,10 @@ function BuscaDeAlunos() {
 
   return (
     <Pagina
-      titulo={turma ? `Alunos · ${turma.nome}` : "Alunos"}
-      legenda={
-        turma
-          ? `Quem está matriculado vê o curso publicado e os simulados desta turma.${progresso.dados ? ` Hoje o curso dela tem ${plural(progresso.dados.total, "item publicado", "itens publicados")}.` : ""}`
-          : "Todos os alunos da plataforma, inclusive os que não estão em nenhuma turma. Abra um para ver o que ele já fez do curso, como está em cada assunto, os simulados e a análise geral."
-      }
+      titulo="Alunos"
+      legenda="Todos os alunos da plataforma, inclusive os que não estão em nenhuma turma. Abra um para ver o que ele já fez do curso, como está em cada assunto, os simulados e a análise geral."
       acoes={
         <>
-          {turma && <BotaoLink href={`/admin/turmas/desempenho/?turma=${turma.id}`}>Desempenho da turma</BotaoLink>}
           <Botao onClick={() => setVendoLinks(true)}>Link de cadastro</Botao>
           <Botao onClick={() => setImportando(true)}>Importar alunos</Botao>
           <Botao variante="primario" onClick={() => setCadastrando(true)}>Cadastrar aluno</Botao>
@@ -127,7 +119,7 @@ function BuscaDeAlunos() {
     >
       {dialogo}
       {importando && (
-        <ImportarAlunos turmas={turmas.dados ?? []} marcadas={turma ? [turma.id] : []} aoImportar={() => { void alunos.recarregar(); void progresso.recarregar(); }} aoFechar={() => setImportando(false)} />
+        <ImportarAlunos turmas={turmas.dados ?? []} marcadas={turma ? [turma.id] : []} aoImportar={() => void alunos.recarregar()} aoFechar={() => setImportando(false)} />
       )}
       {vendoLinks && (
         <LinksDeCadastro turmas={turmas.dados ?? []} turma={turma?.id} aoFechar={() => { setVendoLinks(false); void alunos.recarregar(); }} />
@@ -141,7 +133,6 @@ function BuscaDeAlunos() {
             setAviso(r.situacao === "NOVO" ? "" : r.situacao === "JA_ESTAVA" ? `${r.nome} já estava cadastrado. Nada mudou nas turmas.` : `${r.nome} já tinha conta e entrou na turma.`);
             if (r.acesso) setAcesso({ nome: r.nome, email: r.email, token: r.acesso });
             void alunos.recarregar();
-            void progresso.recarregar();
           }}
           aoFechar={() => setCadastrando(false)}
         />
@@ -185,114 +176,97 @@ function BuscaDeAlunos() {
           const lista = daTurma.filter(naBusca);
           if (!todos.length) return <Vazio titulo="Nenhum aluno cadastrado">Cadastre o primeiro em &quot;Cadastrar aluno&quot;. A turma é opcional.</Vazio>;
           if (turmaId && !turma) return turmas.carregando ? null : <Aviso tom="atencao">Esta turma não existe mais. Escolha outra no filtro.</Aviso>;
-          if (!lista.length) {
-            return termo ? (
-              <Vazio titulo="Ninguém com esse nome">Confira a grafia, ou procure pelo e-mail.</Vazio>
-            ) : turma ? (
-              <Vazio titulo="Nenhum aluno nesta turma">Use &quot;Cadastrar aluno&quot;: serve para aluno novo e para quem já tem conta.</Vazio>
-            ) : (
-              <Vazio titulo="Ninguém sem turma">Todo aluno da plataforma está matriculado em alguma turma.</Vazio>
-            );
-          }
           const semTurma = todos.filter((a) => !a.turmas.length).length;
           return (
             <>
-              <p className="text-sm text-suave">
-                {plural(lista.length, "aluno", "alunos")}
-                {termo ? ` de ${daTurma.length}` : ""}
-                {!filtro && semTurma ? ` · ${plural(semTurma, "sem turma", "sem turma")}` : ""}
-              </p>
-              <Cartao>
-                {/* No computador, colunas; em tela estreita cada aluno vira um bloco. Nunca rola para o lado. */}
-                <div aria-hidden="true" className={`hidden border-b border-borda px-4 py-2.5 text-xs font-semibold uppercase tracking-[0.04em] text-suave lg:grid ${COLUNAS}`}>
-                  <span>Aluno</span>
-                  <span>{turma ? "No curso" : "Turmas"}</span>
-                  <span>O que já fez</span>
-                  <span>{turma ? "Cadastro" : "Última atividade"}</span>
-                </div>
-                <ul className="divide-y divide-borda">
-                  {lista.map((a) => (
-                    <li key={a.id} className={`grid grid-cols-[minmax(0,1fr)_auto] gap-y-2 px-4 py-3 text-sm lg:items-center ${COLUNAS}`}>
-                      <div className="min-w-0">
-                        <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                          <LinkDeTitulo href={`/admin/alunos/?aluno=${a.id}`}>{a.nome}</LinkDeTitulo>
-                          {a.senha_temporaria && <Etiqueta tom="atencao">Senha temporária</Etiqueta>}
-                        </span>
-                        <span className="block text-[13px] text-suave [overflow-wrap:anywhere]">{a.email}</span>
-                      </div>
-                      <div className="col-span-2 min-w-0 lg:col-span-1">
-                        {turma ? (
-                          <NoCurso aluno={noCurso.get(a.id)} carregando={progresso.carregando} />
-                        ) : a.turmas.length ? (
-                          a.turmas.join(", ")
-                        ) : (
-                          <Etiqueta tom="atencao">Sem turma</Etiqueta>
-                        )}
-                      </div>
-                      <div className="col-span-2 min-w-0 tabular-nums lg:col-span-1">
-                        {plural(a.aulas_concluidas, "aula", "aulas")} · {plural(a.questoes_respondidas, "questão", "questões")} · {plural(a.simulados_feitos, "simulado", "simulados")}
-                        {a.analise_geral_em && <span className="block text-[13px] text-suave">Análise geral em {dia(paraCampoDataHora(a.analise_geral_em))}</span>}
-                      </div>
-                      <div className="col-span-2 min-w-0 text-[13px] text-suave lg:col-span-1">
-                        {!turma && (
+              {/* A altura é fixa: o atalho da turma aparece sem empurrar a lista. */}
+              <div className="flex min-h-8 flex-wrap items-center justify-between gap-x-4 gap-y-1 text-sm">
+                <p className="text-suave">
+                  {plural(lista.length, "aluno", "alunos")}
+                  {termo ? ` de ${daTurma.length}` : ""}
+                  {!filtro && semTurma ? ` · ${plural(semTurma, "sem turma", "sem turma")}` : ""}
+                </p>
+                {turma && <LinkDeTitulo href={`/admin/turmas/desempenho/?turma=${turma.id}`}>Ver desempenho da turma</LinkDeTitulo>}
+              </div>
+              {!lista.length ? (
+                termo ? (
+                  <Vazio titulo="Ninguém com esse nome">Confira a grafia, ou procure pelo e-mail.</Vazio>
+                ) : turma ? (
+                  <Vazio titulo="Nenhum aluno nesta turma">Use &quot;Cadastrar aluno&quot;: serve para aluno novo e para quem já tem conta.</Vazio>
+                ) : (
+                  <Vazio titulo="Ninguém sem turma">Todo aluno da plataforma está matriculado em alguma turma.</Vazio>
+                )
+              ) : (
+                <Cartao>
+                  {/* No computador, colunas; em tela estreita cada aluno vira um bloco. Nunca rola para o lado. */}
+                  <div aria-hidden="true" className={`hidden border-b border-borda px-4 py-2.5 text-xs font-semibold uppercase tracking-[0.04em] text-suave lg:grid ${COLUNAS}`}>
+                    <span>Aluno</span>
+                    <span>Turmas</span>
+                    <span>O que já fez</span>
+                    <span>Última atividade</span>
+                  </div>
+                  <ul className="divide-y divide-borda">
+                    {lista.map((a) => (
+                      <li key={a.id} className={`grid grid-cols-[minmax(0,1fr)_auto] gap-y-2 px-4 py-3 text-sm lg:items-center ${COLUNAS}`}>
+                        <div className="min-w-0">
+                          <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                            <LinkDeTitulo href={`/admin/alunos/?aluno=${a.id}`}>{a.nome}</LinkDeTitulo>
+                            {a.senha_temporaria && <Etiqueta tom="atencao">Senha temporária</Etiqueta>}
+                          </span>
+                          <span className="block text-[13px] text-suave [overflow-wrap:anywhere]">{a.email}</span>
+                        </div>
+                        <div className="col-span-2 min-w-0 lg:col-span-1">
+                          {a.turmas.length ? (
+                            a.turmas.join(", ")
+                          ) : (
+                            <Etiqueta tom="atencao">Sem turma</Etiqueta>
+                          )}
+                        </div>
+                        <div className="col-span-2 min-w-0 tabular-nums lg:col-span-1">
+                          {plural(a.aulas_concluidas, "aula", "aulas")} · {plural(a.questoes_respondidas, "questão", "questões")} · {plural(a.simulados_feitos, "simulado", "simulados")}
+                          {a.analise_geral_em && <span className="block text-[13px] text-suave">Análise geral em {dia(paraCampoDataHora(a.analise_geral_em))}</span>}
+                        </div>
+                        <div className="col-span-2 min-w-0 text-[13px] text-suave lg:col-span-1">
                           <span className="block lg:text-sm lg:text-tinta" title={a.ultima_atividade ? emBrasilia(a.ultima_atividade) : undefined}>
                             <span className="lg:hidden">Última atividade: </span>
                             {a.ultima_atividade ? haQuantoTempo(a.ultima_atividade) : "nunca"}
                           </span>
-                        )}
-                        <span className="block"><span className={turma ? "lg:hidden" : ""}>Cadastro em </span>{dia(paraCampoDataHora(a.cadastrado_em))}</span>
-                      </div>
-                      <div className="col-start-2 row-start-1 flex items-start justify-end gap-1 lg:col-start-5 lg:items-center">
-                        <span className="hidden sm:block">
-                          <BotaoLink tamanho="mini" href={`/admin/alunos/?aluno=${a.id}`}>Acompanhar</BotaoLink>
-                        </span>
-                        <Menu
-                          rotulo={`Mais ações de ${a.nome}`}
-                          itens={[
-                            { rotulo: "Link de acesso", icone: Link2, aoEscolher: () => void gerarAcesso(a) },
-                            { rotulo: "Gerar nova senha", icone: KeyRound, aoEscolher: () => void redefinir(a) },
-                            "divisor" as const,
-                            { rotulo: "Adicionar a uma turma", icone: UserPlus, aoEscolher: () => setVinculo({ modo: "adicionar", aluno: a }) },
-                            ...(turma
-                              ? [{ rotulo: "Mudar para outra turma", icone: ArrowRightLeft, aoEscolher: () => setVinculo({ modo: "mudar", aluno: a, de: turma.id }) }]
-                              : a.turmas.length > 0
-                                ? [{ rotulo: "Mudar de turma", icone: ArrowRightLeft, aoEscolher: () => setVinculo({ modo: "mudar", aluno: a }) }]
-                                : []),
-                            ...(turma
-                              ? [{ rotulo: "Tirar desta turma", icone: UserMinus, perigo: true, aoEscolher: () => void tirar(a) }]
-                              : a.turmas.length > 0
-                                ? [{ rotulo: "Tirar de uma turma", icone: UserMinus, perigo: true, aoEscolher: () => setVinculo({ modo: "tirar", aluno: a }) }]
-                                : []),
-                          ]}
-                        />
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              </Cartao>
+                          <span className="block">Cadastro em {dia(paraCampoDataHora(a.cadastrado_em))}</span>
+                        </div>
+                        <div className="col-start-2 row-start-1 flex items-start justify-end gap-1 lg:col-start-5 lg:items-center">
+                          <span className="hidden sm:block">
+                            <BotaoLink tamanho="mini" href={`/admin/alunos/?aluno=${a.id}`}>Acompanhar</BotaoLink>
+                          </span>
+                          <Menu
+                            rotulo={`Mais ações de ${a.nome}`}
+                            itens={[
+                              { rotulo: "Link de acesso", icone: Link2, aoEscolher: () => void gerarAcesso(a) },
+                              { rotulo: "Gerar nova senha", icone: KeyRound, aoEscolher: () => void redefinir(a) },
+                              "divisor" as const,
+                              { rotulo: "Adicionar a uma turma", icone: UserPlus, aoEscolher: () => setVinculo({ modo: "adicionar", aluno: a }) },
+                              ...(turma
+                                ? [{ rotulo: "Mudar de turma", icone: ArrowRightLeft, aoEscolher: () => setVinculo({ modo: "mudar", aluno: a, de: turma.id }) }]
+                                : a.turmas.length > 0
+                                  ? [{ rotulo: "Mudar de turma", icone: ArrowRightLeft, aoEscolher: () => setVinculo({ modo: "mudar", aluno: a }) }]
+                                  : []),
+                              ...(turma
+                                ? [{ rotulo: "Tirar desta turma", icone: UserMinus, perigo: true, aoEscolher: () => void tirar(a) }]
+                                : a.turmas.length > 0
+                                  ? [{ rotulo: "Tirar de uma turma", icone: UserMinus, perigo: true, aoEscolher: () => setVinculo({ modo: "tirar", aluno: a }) }]
+                                  : []),
+                            ]}
+                          />
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                </Cartao>
+              )}
             </>
           );
         }}
       </Estado>
     </Pagina>
-  );
-}
-
-/** Quanto do curso da turma o aluno já fez e quando apareceu pela última vez. */
-function NoCurso({ aluno, carregando }: { aluno?: { nome: string; concluidos: number; total: number; ultima_atividade: string | null }; carregando: boolean }) {
-  if (!aluno) return <span className="text-suave">{carregando ? "…" : "—"}</span>;
-  if (aluno.total === 0) return <span className="text-suave">Sem itens publicados</span>;
-  return (
-    <div className="flex flex-col gap-1">
-      <span className="flex items-baseline justify-between gap-2">
-        <span className="font-medium tabular-nums text-tinta">{aluno.concluidos} de {aluno.total}</span>
-        <span className="text-[13px] tabular-nums text-suave">{Math.round((aluno.concluidos / aluno.total) * 100)}%</span>
-      </span>
-      <Progresso feitos={aluno.concluidos} total={aluno.total} rotulo={`Progresso de ${aluno.nome} no curso`} />
-      <span className="text-[13px] text-suave" title={aluno.ultima_atividade ? emBrasilia(aluno.ultima_atividade) : undefined}>
-        {aluno.ultima_atividade ? `Última atividade ${haQuantoTempo(aluno.ultima_atividade)}` : "Ainda não começou"}
-      </span>
-    </div>
   );
 }
 
