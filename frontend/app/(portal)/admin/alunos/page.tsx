@@ -30,6 +30,9 @@ const semAcento = (texto: string) => texto.normalize("NFD").replace(/\p{M}/gu, "
 /** O filtro da turma na URL: o id da turma, "sem" para quem não tem nenhuma, ou nada para todos. */
 const SEM_TURMA = "sem";
 
+/** As colunas da lista, iguais no cabeçalho e em cada linha. */
+const COLUNAS = "gap-x-4 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1.1fr)_minmax(0,1.4fr)_minmax(0,1fr)_9.5rem]";
+
 /**
  * Todos os alunos da plataforma, com ou sem turma. Com uma turma no filtro, a mesma tabela vira a
  * tela da turma: matricular, tirar da turma e quanto cada um já fez do curso dela.
@@ -199,72 +202,73 @@ function BuscaDeAlunos() {
                 {termo ? ` de ${daTurma.length}` : ""}
                 {!filtro && semTurma ? ` · ${plural(semTurma, "sem turma", "sem turma")}` : ""}
               </p>
-              <Cartao className="relative overflow-x-auto">
-                <table className="tabela min-w-[60rem]">
-                  <thead>
-                    <tr>
-                      <th scope="col">Aluno</th>
-                      {!turma && <th scope="col">Turmas</th>}
-                      {turma && <th scope="col">No curso</th>}
-                      <th scope="col">Cadastro</th>
-                      {!turma && <th scope="col">Última atividade</th>}
-                      <th scope="col" className="text-right">Aulas</th>
-                      <th scope="col" className="text-right">Questões</th>
-                      <th scope="col" className="text-right">Simulados</th>
-                      <th scope="col">Acesso</th>
-                      <th scope="col">Análise geral</th>
-                      <th scope="col" className="sticky right-0 bg-papel"><span className="sr-only">Ações</span></th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {lista.map((a) => (
-                      <tr key={a.id}>
-                        <td>
+              <Cartao>
+                {/* No computador, colunas; em tela estreita cada aluno vira um bloco. Nunca rola para o lado. */}
+                <div aria-hidden="true" className={`hidden border-b border-borda px-4 py-2.5 text-xs font-semibold uppercase tracking-[0.04em] text-suave lg:grid ${COLUNAS}`}>
+                  <span>Aluno</span>
+                  <span>{turma ? "No curso" : "Turmas"}</span>
+                  <span>O que já fez</span>
+                  <span>{turma ? "Cadastro" : "Última atividade"}</span>
+                </div>
+                <ul className="divide-y divide-borda">
+                  {lista.map((a) => (
+                    <li key={a.id} className={`grid grid-cols-[minmax(0,1fr)_auto] gap-y-2 px-4 py-3 text-sm lg:items-center ${COLUNAS}`}>
+                      <div className="min-w-0">
+                        <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
                           <LinkDeTitulo href={`/admin/alunos/?aluno=${a.id}`}>{a.nome}</LinkDeTitulo>
-                          <span className="block whitespace-nowrap text-[13px] text-suave">{a.email}</span>
-                        </td>
-                        {!turma && <td>{a.turmas.length ? a.turmas.join(", ") : <Etiqueta tom="atencao">Sem turma</Etiqueta>}</td>}
-                        {turma && (
-                          <td className="min-w-44">
-                            <NoCurso aluno={noCurso.get(a.id)} carregando={progresso.carregando} />
-                          </td>
+                          {a.senha_temporaria && <Etiqueta tom="atencao">Senha temporária</Etiqueta>}
+                        </span>
+                        <span className="block text-[13px] text-suave [overflow-wrap:anywhere]">{a.email}</span>
+                      </div>
+                      <div className="col-span-2 min-w-0 lg:col-span-1">
+                        {turma ? (
+                          <NoCurso aluno={noCurso.get(a.id)} carregando={progresso.carregando} />
+                        ) : a.turmas.length ? (
+                          a.turmas.join(", ")
+                        ) : (
+                          <Etiqueta tom="atencao">Sem turma</Etiqueta>
                         )}
-                        <td className="whitespace-nowrap text-suave">{dia(paraCampoDataHora(a.cadastrado_em))}</td>
-                        {!turma && <td className="whitespace-nowrap text-suave" title={a.ultima_atividade ? emBrasilia(a.ultima_atividade) : undefined}>{a.ultima_atividade ? haQuantoTempo(a.ultima_atividade) : "Nunca"}</td>}
-                        <td className="text-right tabular-nums">{a.aulas_concluidas}</td>
-                        <td className="text-right tabular-nums">{a.questoes_respondidas}</td>
-                        <td className="text-right tabular-nums">{a.simulados_feitos}</td>
-                        <td>{a.senha_temporaria ? <Etiqueta tom="atencao">Senha temporária</Etiqueta> : <Etiqueta tom="sucesso">Ativo</Etiqueta>}</td>
-                        <td>{a.analise_geral_em ? <Etiqueta tom="sucesso">{dia(paraCampoDataHora(a.analise_geral_em))}</Etiqueta> : <span className="text-suave">—</span>}</td>
-                        {/* Presa à direita: em tela estreita a tabela rola, e as ações não podem sumir. */}
-                        <td className="sticky right-0 bg-papel">
-                          <div className="flex items-center justify-end gap-1">
-                            <BotaoLink tamanho="mini" href={`/admin/alunos/?aluno=${a.id}`}>Acompanhar</BotaoLink>
-                            <Menu
-                              rotulo={`Mais ações de ${a.nome}`}
-                              itens={[
-                                { rotulo: "Link de acesso", icone: Link2, aoEscolher: () => void gerarAcesso(a) },
-                                { rotulo: "Gerar nova senha", icone: KeyRound, aoEscolher: () => void redefinir(a) },
-                                "divisor" as const,
-                                { rotulo: "Adicionar a uma turma", icone: UserPlus, aoEscolher: () => setVinculo({ modo: "adicionar", aluno: a }) },
-                                ...(turma
-                                  ? [{ rotulo: "Mudar para outra turma", icone: ArrowRightLeft, aoEscolher: () => setVinculo({ modo: "mudar", aluno: a, de: turma.id }) }]
-                                  : a.turmas.length > 0
-                                    ? [{ rotulo: "Mudar de turma", icone: ArrowRightLeft, aoEscolher: () => setVinculo({ modo: "mudar", aluno: a }) }]
-                                    : []),
-                                ...(turma
-                                  ? [{ rotulo: "Tirar desta turma", icone: UserMinus, perigo: true, aoEscolher: () => void tirar(a) }]
-                                  : a.turmas.length > 0
-                                    ? [{ rotulo: "Tirar de uma turma", icone: UserMinus, perigo: true, aoEscolher: () => setVinculo({ modo: "tirar", aluno: a }) }]
-                                    : []),
-                              ]}
-                            />
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+                      </div>
+                      <div className="col-span-2 min-w-0 tabular-nums lg:col-span-1">
+                        {plural(a.aulas_concluidas, "aula", "aulas")} · {plural(a.questoes_respondidas, "questão", "questões")} · {plural(a.simulados_feitos, "simulado", "simulados")}
+                        {a.analise_geral_em && <span className="block text-[13px] text-suave">Análise geral em {dia(paraCampoDataHora(a.analise_geral_em))}</span>}
+                      </div>
+                      <div className="col-span-2 min-w-0 text-[13px] text-suave lg:col-span-1">
+                        {!turma && (
+                          <span className="block lg:text-sm lg:text-tinta" title={a.ultima_atividade ? emBrasilia(a.ultima_atividade) : undefined}>
+                            <span className="lg:hidden">Última atividade: </span>
+                            {a.ultima_atividade ? haQuantoTempo(a.ultima_atividade) : "nunca"}
+                          </span>
+                        )}
+                        <span className="block"><span className={turma ? "lg:hidden" : ""}>Cadastro em </span>{dia(paraCampoDataHora(a.cadastrado_em))}</span>
+                      </div>
+                      <div className="col-start-2 row-start-1 flex items-start justify-end gap-1 lg:col-start-5 lg:items-center">
+                        <span className="hidden sm:block">
+                          <BotaoLink tamanho="mini" href={`/admin/alunos/?aluno=${a.id}`}>Acompanhar</BotaoLink>
+                        </span>
+                        <Menu
+                          rotulo={`Mais ações de ${a.nome}`}
+                          itens={[
+                            { rotulo: "Link de acesso", icone: Link2, aoEscolher: () => void gerarAcesso(a) },
+                            { rotulo: "Gerar nova senha", icone: KeyRound, aoEscolher: () => void redefinir(a) },
+                            "divisor" as const,
+                            { rotulo: "Adicionar a uma turma", icone: UserPlus, aoEscolher: () => setVinculo({ modo: "adicionar", aluno: a }) },
+                            ...(turma
+                              ? [{ rotulo: "Mudar para outra turma", icone: ArrowRightLeft, aoEscolher: () => setVinculo({ modo: "mudar", aluno: a, de: turma.id }) }]
+                              : a.turmas.length > 0
+                                ? [{ rotulo: "Mudar de turma", icone: ArrowRightLeft, aoEscolher: () => setVinculo({ modo: "mudar", aluno: a }) }]
+                                : []),
+                            ...(turma
+                              ? [{ rotulo: "Tirar desta turma", icone: UserMinus, perigo: true, aoEscolher: () => void tirar(a) }]
+                              : a.turmas.length > 0
+                                ? [{ rotulo: "Tirar de uma turma", icone: UserMinus, perigo: true, aoEscolher: () => setVinculo({ modo: "tirar", aluno: a }) }]
+                                : []),
+                          ]}
+                        />
+                      </div>
+                    </li>
+                  ))}
+                </ul>
               </Cartao>
             </>
           );

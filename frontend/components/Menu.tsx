@@ -2,6 +2,7 @@
 
 import { Ellipsis, type LucideIcon } from "lucide-react";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 
 /** `dica` é a segunda linha, para quando o nome sozinho não diz o que acontece. */
 export type ItemDoMenu =
@@ -9,8 +10,10 @@ export type ItemDoMenu =
   | "divisor";
 
 /**
- * Botão que abre uma lista de ações. A lista é `fixed`, na posição do botão: assim não é cortada
- * pelo cartão de cantos arredondados em que o botão mora. Rolou a página ou clicou fora, fecha.
+ * Botão que abre uma lista de ações. A lista é desenhada fora de onde o botão mora, na posição dele:
+ * dentro de um cartão que rola ou de uma célula fixa, ela era cortada e ficava atrás da linha de
+ * baixo. Num modal, vai para dentro do modal, que deixa o resto da página inerte. Rolou a página ou
+ * clicou fora, fecha.
  */
 export function Menu({
   rotulo,
@@ -54,16 +57,22 @@ export function Menu({
   // O foco entra na lista só depois de ela ter lugar: escondida, ela não aceita foco.
   const posicionado = lugar !== null;
   useEffect(() => {
-    if (posicionado) lista.current?.querySelector<HTMLElement>('[role="menuitem"]:not([disabled])')?.focus();
+    if (posicionado) lista.current?.querySelector<HTMLElement>('[role="menuitem"]:not([disabled])')?.focus({ preventScroll: true });
   }, [posicionado]);
 
   useEffect(() => {
     if (!aberto) return;
+    const topo = botao.current?.getBoundingClientRect().top ?? 0;
     const fora = (e: PointerEvent) => {
       const alvo = e.target as Node;
       if (!lista.current?.contains(alvo) && !botao.current?.contains(alvo)) fechar();
     };
-    const mexeu = () => fechar();
+    const mexeu = (e: Event) => {
+      if (e.target instanceof Node && lista.current?.contains(e.target)) return;
+      // O fim de uma rolagem pode chegar logo depois do toque que abriu: só fecha se o botão andou.
+      if (e.type === "scroll" && Math.abs((botao.current?.getBoundingClientRect().top ?? 0) - topo) < 2) return;
+      fechar();
+    };
     document.addEventListener("pointerdown", fora);
     window.addEventListener("scroll", mexeu, true);
     window.addEventListener("resize", mexeu);
@@ -88,7 +97,7 @@ export function Menu({
     else if (e.key === "Escape") {
       e.preventDefault();
       fechar(true);
-    } else if (e.key === "Tab") fechar();
+    } else if (e.key === "Tab") fechar(true); // o Tab segue a partir do botão
   }
 
   return (
@@ -115,7 +124,7 @@ export function Menu({
       >
         {children ?? <Ellipsis aria-hidden="true" className="size-5" />}
       </button>
-      {aberto && (
+      {aberto && createPortal(
         <div
           ref={lista}
           id={id}
@@ -123,7 +132,7 @@ export function Menu({
           aria-label={rotulo}
           onKeyDown={teclas}
           style={lugar ?? { top: 0, left: 0, visibility: "hidden" }}
-          className={`fixed z-40 ${largura} max-w-[calc(100vw-16px)] rounded-xl border border-borda bg-papel p-1.5 shadow-suave`}
+          className={`fixed z-40 ${largura} max-h-[calc(100dvh-16px)] max-w-[calc(100vw-16px)] overflow-y-auto rounded-xl border border-borda bg-papel p-1.5 shadow-suave`}
         >
           {validos.map((item, i) =>
             item === "divisor" ? (
@@ -150,7 +159,8 @@ export function Menu({
               </button>
             ),
           )}
-        </div>
+        </div>,
+        botao.current?.closest("dialog") ?? document.body,
       )}
     </>
   );
