@@ -795,6 +795,8 @@ export type Material = {
   categoria?: string | null;
   /** Só para o professor: as aulas onde o PDF está anexado. */
   usos?: string[];
+  /** O aluno recebe o PDF com o nome, o e-mail e parte do CPF dele em todas as páginas. */
+  marca_dagua?: boolean;
 };
 
 /** Um traço do aluno, em coordenadas relativas à página (0 a 1). */
@@ -1239,7 +1241,8 @@ export const api = {
   entrarNaAula: (id: number) =>
     pedir<{ aula_id: number; titulo: string; url: string }>(`/aluno/aulas/${id}/entrar`, { method: "POST" }),
   /** O PDF sai daqui, em faixas de bytes e só com a sessão aberta. */
-  enderecoDoMaterial: (id: number) => `/api/aluno/materiais/${id}/arquivo`,
+  // `exemplo` mostra ao professor a marca d'água de um aluno inventado; para o aluno não muda nada.
+  enderecoDoMaterial: (id: number, exemplo = false) => `/api/aluno/materiais/${id}/arquivo${exemplo ? "?exemplo=true" : ""}`,
   anotacoes: (id: number) => pedir<Anotacoes>(`/aluno/materiais/${id}/anotacoes`),
   salvarAnotacao: (id: number, pagina: number, tracos: Traco[]) =>
     pedir<{ material_id: number; pagina: number; tracos: number }>(
@@ -1477,17 +1480,25 @@ export const api = {
   iniciarAula: (id: number) => pedir<{ aula_id: number; url: string }>(`/admin/aulas/${id}/iniciar`, { method: "POST" }),
 
   materiaisDoProfessor: () => pedir<Material[]>("/admin/materiais"),
-  enviarMaterial: (arquivo: File, titulo: string, turmas: string[], alunos: string[]) => {
+  padraoDosMateriais: () => pedir<{ marca_dagua: boolean }>("/admin/materiais/padrao"),
+  mudarPadraoDosMateriais: (marca_dagua: boolean) =>
+    pedir<{ marca_dagua: boolean }>("/admin/materiais/padrao", { method: "PUT", json: { marca_dagua } }),
+  /** Sem dizer se leva marca d'água, o servidor usa o padrão do professor. */
+  enviarMaterial: (arquivo: File, titulo: string, turmas: string[], alunos: string[], marcaDagua?: boolean) => {
     const corpo = new FormData();
     corpo.append("arquivo", arquivo);
     corpo.append("titulo", titulo);
     turmas.forEach((t) => corpo.append("turmas", t));
     alunos.forEach((a) => corpo.append("alunos", a));
+    if (marcaDagua !== undefined) corpo.append("marca_dagua", String(marcaDagua));
     // Apostila de 40 MB em rede de escola: o tempo padrão de 15 s não serve.
     return pedir<Material>("/admin/materiais", { method: "POST", body: corpo, signal: AbortSignal.timeout(600_000) });
   },
   editarMaterial: (id: number, dados: { titulo?: string; status?: string; turmas?: string[]; alunos?: string[]; categoria?: string }) =>
     pedir<Material>(`/admin/materiais/${id}`, { method: "PATCH", json: dados }),
+  /** Ligar prepara a cópia do PDF na hora: numa apostila grande passa dos 15 s de sempre. */
+  marcaDaguaDoMaterial: (id: number, marca_dagua: boolean) =>
+    pedir<Material>(`/admin/materiais/${id}`, { method: "PATCH", json: { marca_dagua }, signal: AbortSignal.timeout(300_000) }),
   removerMaterial: (id: number) => pedir<{ material_id: number; titulo: string }>(`/admin/materiais/${id}`, { method: "DELETE" }),
 
   // tokens do MCP

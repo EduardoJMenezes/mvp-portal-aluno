@@ -49,7 +49,7 @@ public class VendasServico {
      * A versão dos termos de matrícula que a página /termos mostra. Mudou o texto lá
      * ({@code frontend/app/termos/page.tsx}), muda aqui: o pedido guarda qual versão o aluno aceitou.
      */
-    public static final String TERMOS_VERSAO = "2026-12-21";
+    public static final String TERMOS_VERSAO = "2026-12-29";
 
     private final PlanoRepositorio planos;
     private final PedidoRepositorio pedidos;

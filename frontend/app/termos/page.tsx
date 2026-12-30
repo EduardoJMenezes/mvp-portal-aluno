@@ -3,7 +3,7 @@ import { Moldura } from "@/components/Moldura";
 
 // Os termos que o aluno aceita na página de assinar. Mudou o texto, mude a versão aqui E em
 // VendasServico.TERMOS_VERSAO: cada pedido guarda a versão que o aluno aceitou.
-const VERSAO = "2026-12-21";
+const VERSAO = "2026-12-29";
 
 export const metadata = { title: "Termos de matrícula" };
 
@@ -56,10 +56,14 @@ export default function Termos() {
           materiais. O descumprimento pode levar à suspensão do acesso.
         </Secao>
 
-        <Secao titulo="8. Seus dados">
+        <Secao id="seus-dados" titulo="8. Seus dados">
           Usamos nome, e-mail, CPF, celular e endereço para a matrícula, a cobrança e a entrega do material. Eles são
           compartilhados só com quem processa o pagamento e com quem faz a entrega, conforme a Lei Geral de
-          Proteção de Dados. Para pedir acesso, correção ou exclusão dos seus dados, fale com o
+          Proteção de Dados. Os PDFs da área de
+          materiais podem levar uma marca d&apos;água com o seu nome, o seu e-mail e parte do seu CPF (o número não
+          aparece inteiro). Ela existe só para identificar de quem é cada cópia e coibir a distribuição não autorizada,
+          é gerada quando você abre o arquivo e não é enviada a mais ninguém. Não repasse seus arquivos: eles
+          identificam você. Para pedir acesso, correção ou exclusão dos seus dados, fale com o
           WhatsApp do curso.
         </Secao>
 
@@ -69,9 +73,9 @@ export default function Termos() {
   );
 }
 
-function Secao({ titulo, children }: { titulo: string; children: ReactNode }) {
+function Secao({ id, titulo, children }: { id?: string; titulo: string; children: ReactNode }) {
   return (
-    <section className="mt-5">
+    <section id={id} className="mt-5 scroll-mt-4">
       <h2 className="text-[15px] font-semibold text-tinta">{titulo}</h2>
       <p className="mt-1 text-[15px] leading-relaxed text-tinta-2">{children}</p>
     </section>

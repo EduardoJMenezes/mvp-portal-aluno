@@ -85,7 +85,7 @@ function Folha({ documento, numero, largura, proporcao, aoMedir }: { documento: 
 }
 
 /** As páginas do material, na largura que houver. */
-export function PreviaDoPdf({ materialId, aoContar }: { materialId: number; aoContar?: (paginas: number) => void }) {
+export function PreviaDoPdf({ materialId, exemplo = false, aoContar }: { materialId: number; exemplo?: boolean; aoContar?: (paginas: number) => void }) {
   const [documento, setDocumento] = useState<PDFDocumentProxy | null>(null);
   const [erro, setErro] = useState("");
   const [largura, setLargura] = useState(0);
@@ -104,7 +104,7 @@ export function PreviaDoPdf({ materialId, aoContar }: { materialId: number; aoCo
         const pdfjs = await import("pdfjs-dist");
         pdfjs.GlobalWorkerOptions.workerSrc = new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url).toString();
         // Em faixas, como no leitor: ver a primeira página não baixa o arquivo inteiro.
-        const tarefa = pdfjs.getDocument({ url: api.enderecoDoMaterial(materialId), rangeChunkSize: 1 << 18, disableStream: true, disableAutoFetch: true });
+        const tarefa = pdfjs.getDocument({ url: api.enderecoDoMaterial(materialId, exemplo), rangeChunkSize: 1 << 18, disableStream: true, disableAutoFetch: true });
         leitura = tarefa;
         const doc = await tarefa.promise;
         if (!vivo) return void tarefa.destroy();
@@ -149,7 +149,16 @@ export function PreviaDoPdf({ materialId, aoContar }: { materialId: number; aoCo
 }
 
 /** O PDF num modal, por cima de onde a pessoa está. Quem usa monta só quando abre. */
-export function VerPdf({ material, aoFechar }: { material: { material_id: number; titulo: string }; aoFechar: () => void }) {
+export function VerPdf({
+  material,
+  exemplo = false,
+  aoFechar,
+}: {
+  material: { material_id: number; titulo: string };
+  /** Com a marca d'água de um aluno inventado, para o professor ver como ela sai. */
+  exemplo?: boolean;
+  aoFechar: () => void;
+}) {
   const saida = useSaida(aoFechar);
   const [paginas, setPaginas] = useState<number | null>(null);
   return (
@@ -158,17 +167,17 @@ export function VerPdf({ material, aoFechar }: { material: { material_id: number
       aoFechar={saida.fechar}
       tamanho="grande"
       titulo={material.titulo}
-      legenda={paginas ? plural(paginas, "página") : undefined}
+      legenda={exemplo ? "Assim o aluno recebe, com os dados dele no lugar deste exemplo." : paginas ? plural(paginas, "página") : undefined}
       semMargem
       rodape={
         <div className="flex flex-wrap justify-end gap-2">
-          <BotaoLink outraAba href={`/materiais/ler/?id=${material.material_id}`}>Abrir no leitor</BotaoLink>
+          {!exemplo && <BotaoLink outraAba href={`/materiais/ler/?id=${material.material_id}`}>Abrir no leitor</BotaoLink>}
           <Botao onClick={saida.fechar}>Fechar</Botao>
         </div>
       }
     >
       <div className="bg-canvas px-4 py-4 sm:px-6">
-        <PreviaDoPdf materialId={material.material_id} aoContar={setPaginas} />
+        <PreviaDoPdf materialId={material.material_id} exemplo={exemplo} aoContar={setPaginas} />
       </div>
     </Modal>
   );

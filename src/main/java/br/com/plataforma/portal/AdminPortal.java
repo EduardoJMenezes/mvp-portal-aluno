@@ -797,7 +797,21 @@ public class AdminPortal {
     // --- materiais -----------------------------------------------------------
 
     public record EdicaoMaterialIn(@Size(min = 1, max = 200) String titulo, String status, List<String> turmas,
-            List<String> alunos, String categoria) {}
+            List<String> alunos, String categoria, Boolean marcaDagua) {}
+
+    public record PadraoDosMateriaisIn(@NotNull Boolean marcaDagua) {}
+
+    /** Com o que o material novo nasce: hoje, se leva marca d'água. */
+    @GetMapping("/materiais/padrao")
+    public MateriaisServico.Padrao padraoDosMateriais(@AuthenticationPrincipal Identidade ident) {
+        return materiais.padrao(ident);
+    }
+
+    @PutMapping("/materiais/padrao")
+    public MateriaisServico.Padrao mudarPadraoDosMateriais(@AuthenticationPrincipal Identidade ident,
+            @Valid @RequestBody PadraoDosMateriaisIn dados) {
+        return materiais.mudarPadrao(ident, dados.marcaDagua());
+    }
 
     @GetMapping("/materiais")
     public List<MateriaisServico.Resumo> listaMateriais(@AuthenticationPrincipal Identidade ident) {
@@ -809,12 +823,14 @@ public class AdminPortal {
     @Transactional
     public MateriaisServico.Resumo enviarMaterial(@AuthenticationPrincipal Identidade ident,
             @RequestPart("arquivo") MultipartFile arquivo, @RequestParam(defaultValue = "") String titulo,
-            @RequestParam(required = false) List<String> turmas, @RequestParam(required = false) List<String> alunos)
+            @RequestParam(required = false) List<String> turmas, @RequestParam(required = false) List<String> alunos,
+            @RequestParam(name = "marca_dagua", required = false) Boolean marcaDagua)
             throws IOException {
         var nome = arquivo.getOriginalFilename() == null ? "" : arquivo.getOriginalFilename().strip();
         var semPdf = nome.toLowerCase(Locale.ROOT).endsWith(".pdf") ? nome.substring(0, nome.length() - 4) : nome;
         return materiais.criar(ident, titulo.isBlank() ? semPdf : titulo, arquivo.getBytes(), nome,
-                turmas == null ? List.of() : catalogo.resolverTurmas(turmas), alunos == null ? List.of() : alunos);
+                turmas == null ? List.of() : catalogo.resolverTurmas(turmas), alunos == null ? List.of() : alunos,
+                marcaDagua);
     }
 
     @GetMapping("/materiais/{material}")
@@ -828,7 +844,7 @@ public class AdminPortal {
             @PathVariable String material, @Valid @RequestBody EdicaoMaterialIn dados) {
         return materiais.editar(ident, material, dados.titulo(), dados.status(),
                 dados.turmas() == null ? null : catalogo.resolverTurmas(dados.turmas()), dados.alunos(),
-                dados.categoria(), Instant.now());
+                dados.categoria(), dados.marcaDagua(), Instant.now());
     }
 
     @DeleteMapping("/materiais/{material}")

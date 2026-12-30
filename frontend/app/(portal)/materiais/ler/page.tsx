@@ -4,8 +4,9 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense } from "react";
 import { LeitorPdf } from "@/components/LeitorPdf";
-import { Aviso } from "@/components/ui";
+import { Aviso, LinkNoTexto } from "@/components/ui";
 import { api, useDados } from "@/lib/api";
+import { ehOperador, useUsuario } from "@/lib/sessao";
 
 export default function PaginaDeLeitura() {
   return (
@@ -18,6 +19,7 @@ export default function PaginaDeLeitura() {
 function Leitura() {
   const id = Number(useSearchParams().get("id")) || 0;
   const material = useDados(() => (id ? api.materiais() : Promise.resolve([])), [id]);
+  const operador = ehOperador(useUsuario());
   const atual = material.dados?.find((m) => m.material_id === id);
 
   return (
@@ -31,6 +33,12 @@ function Leitura() {
           <span aria-hidden="true">←</span> Materiais
         </Link>
         <h1 className="truncate font-semibold text-tinta">{atual?.titulo ?? "Material"}</h1>
+        {atual?.marca_dagua && !operador && (
+          <p className="w-full text-xs text-suave">
+            Este PDF leva seu nome, seu e-mail e parte do seu CPF em todas as páginas, para proteger o material. Não
+            repasse: ele identifica você. <LinkNoTexto href="/termos/#seus-dados">Saiba mais</LinkNoTexto>
+          </p>
+        )}
       </div>
       {id ? (
         <LeitorPdf materialId={id} />

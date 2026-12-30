@@ -16,11 +16,16 @@ import br.com.plataforma.contas.Pessoa;
 import br.com.plataforma.contas.Usuario;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.locks.ReentrantLock;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -37,12 +42,16 @@ public class MateriaisServico {
     public static final int LIMITE_DO_ARQUIVO = 60 * 1024 * 1024;
     public static final int LIMITE_DA_ANOTACAO = 200 * 1024;
     public static final String TIPO = "application/pdf";
+    private static final int BLOCO = 4 << 20;
 
     private final MaterialRepositorio materiais;
     private final MaterialAnotacaoRepositorio anotacoes;
     private final ContasServico contas;
     private final br.com.plataforma.acervo.AcessoServico acesso;
     private final tools.jackson.databind.ObjectMapper json;
+
+    /** Uma preparação por vez: a apostila grande ocupa disco e processador. */
+    private final ReentrantLock preparacao = new ReentrantLock();
 
     @PersistenceContext
     private EntityManager em;
@@ -125,7 +134,8 @@ public class MateriaisServico {
     public record Resumo(
             Integer materialId, String titulo, String arquivo, Integer tamanho, Status status,
             List<String> turmas, List<Pessoa> alunos, String criadoEm, String publicadoEm,
-            Integer paginasAnotadas, String categoria, List<String> usos) {}
+            Integer paginasAnotadas, String categoria, List<String> usos,
+            boolean marcaDagua) {}
 
     private static Resumo resumo(Material m, Integer anotadas) {
         return resumo(m, anotadas, List.of());
@@ -137,7 +147,7 @@ public class MateriaisServico {
                 m.getAlunos().stream().map(Pessoa::de).toList(),
                 m.getCriadoEm() == null ? null : m.getCriadoEm().toString(),
                 m.getPublicadoEm() == null ? null : m.getPublicadoEm().toString(), anotadas, m.getCategoria(),
-                usos);
+                usos, m.temMarcaDagua());
     }
 
     // --- leitura -------------------------------------------------------------
@@ -167,25 +177,88 @@ public class MateriaisServico {
         return resumo(m, null);
     }
 
-    /** O material, já conferido o acesso — quem serve o arquivo pede por aqui. */
+    /**
+     * O arquivo como <b>quem pediu</b> pode receber: o original ou, no material com marca d'água, a
+     * cópia preparada mais o que vai escrito nela. É o único jeito de ler os bytes de um material.
+     */
+    public static final class Arquivo {
+
+        private final Integer materialId;
+        private final int tamanho;
+        /** Nulo: sai o original. */
+        private final MarcaDagua.Espaco espaco;
+        private final List<String> marca;
+
+        private Arquivo(Integer materialId, int tamanho, MarcaDagua.Espaco espaco, List<String> marca) {
+            this.materialId = materialId;
+            this.tamanho = tamanho;
+            this.espaco = espaco;
+            this.marca = marca;
+        }
+
+        public int tamanho() {
+            return tamanho;
+        }
+    }
+
+    /**
+     * Confere o acesso e decide o que sai. Com a marca ligada, só o operador recebe o original; o
+     * aluno recebe a cópia dele, e a prévia (ou {@code exemplo}) mostra a marca de um aluno
+     * inventado. Se a cópia preparada faltar, não sai nada: nunca o original no lugar.
+     */
     @Transactional(readOnly = true)
-    public Material abrirArquivo(Identidade ident, String referencia) {
+    public Arquivo abrirArquivo(Identidade ident, String referencia, boolean exemplo) {
         var m = exigir(referencia);
         exigirAcesso(ident, m);
-        return m;
+        if (!m.temMarcaDagua() || (ident.eOperador() && !exemplo)) {
+            return new Arquivo(m.getId(), m.getTamanho(), null, List.of());
+        }
+        var preparado = em.createNativeQuery(
+                "SELECT tamanho, espaco_inicio, espaco_tamanho FROM material_marcas WHERE material_id = :id")
+                .setParameter("id", m.getId()).getResultList();
+        if (preparado.isEmpty()) {
+            throw new RegraDeNegocio("'%s' não pode ser aberto agora. Avise a equipe do curso.".formatted(m.getTitulo()));
+        }
+        var linha = (Object[]) preparado.getFirst();
+        List<String> marca;
+        if (ident.eAluno() && !ident.emPrevia()) {
+            var aluno = contas.buscar(ident.usuarioId()).orElseThrow();
+            marca = MarcaDagua.linhas(aluno.getNome(), aluno.getCpf(), aluno.getEmail());
+        } else {
+            marca = MarcaDagua.EXEMPLO;
+        }
+        return new Arquivo(m.getId(), ((Number) linha[0]).intValue(),
+                new MarcaDagua.Espaco(((Number) linha[1]).intValue(), ((Number) linha[2]).intValue()), marca);
     }
 
     /**
      * Uma faixa de bytes do PDF — o que o leitor pede para abrir uma página. {@code substring} sobre
-     * a coluna sem compressão faz o Postgres ler só o pedaço.
+     * a coluna sem compressão faz o Postgres ler só o pedaço. A faixa que encosta no espaço da marca
+     * sai com os dados do aluno no lugar.
      */
     @Transactional(readOnly = true)
-    public byte[] fatia(Integer materialId, long inicio, int tamanho) {
+    public byte[] fatia(Arquivo arquivo, long inicio, int tamanho) {
+        if (arquivo.espaco == null) {
+            return fatia("SELECT substring(conteudo from :inicio for :tamanho) FROM materials WHERE id = :id",
+                    arquivo.materialId, inicio, tamanho);
+        }
+        var bytes = fatia("SELECT substring(conteudo from :inicio for :tamanho) FROM material_marcas"
+                + " WHERE material_id = :id", arquivo.materialId, inicio, tamanho);
+        var espaco = arquivo.espaco;
+        var de = Math.max(inicio, espaco.inicio());
+        var ate = Math.min(inicio + bytes.length, (long) espaco.inicio() + espaco.tamanho());
+        if (de < ate) {
+            var desenho = MarcaDagua.desenhar(arquivo.marca, espaco.tamanho());
+            System.arraycopy(desenho, (int) (de - espaco.inicio()), bytes, (int) (de - inicio), (int) (ate - de));
+        }
+        return bytes;
+    }
+
+    private byte[] fatia(String consulta, Integer materialId, long inicio, int tamanho) {
         if (tamanho <= 0) {
             return new byte[0];
         }
-        var lido = em.createNativeQuery(
-                "SELECT substring(conteudo from :inicio for :tamanho) FROM materials WHERE id = :id")
+        var lido = em.createNativeQuery(consulta)
                 .setParameter("inicio", (int) inicio + 1)
                 .setParameter("tamanho", tamanho)
                 .setParameter("id", materialId)
@@ -193,12 +266,109 @@ public class MateriaisServico {
         return lido.isEmpty() || lido.getFirst() == null ? new byte[0] : (byte[]) lido.getFirst();
     }
 
+    // --- a marca d'água ------------------------------------------------------
+
+    public record Padrao(boolean marcaDagua) {}
+
+    /** Com o que o material novo nasce. */
+    @Transactional(readOnly = true)
+    public Padrao padrao(Identidade ident) {
+        ident.exigirOperador();
+        var linha = em.createNativeQuery("SELECT marca_dagua FROM material_padrao").getResultList();
+        return new Padrao(!linha.isEmpty() && (Boolean) linha.getFirst());
+    }
+
+    /** Vale para os próximos envios; o que já está na biblioteca muda um a um. */
+    @Transactional
+    public Padrao mudarPadrao(Identidade ident, boolean marcaDagua) {
+        ident.exigirOperador();
+        em.createNativeQuery("""
+                INSERT INTO material_padrao (id, marca_dagua, alterado_por_id) VALUES (1, :marca, :quem)
+                ON CONFLICT (id) DO UPDATE SET marca_dagua = excluded.marca_dagua,
+                    alterado_por_id = excluded.alterado_por_id, alterado_em = now()""")
+                .setParameter("marca", marcaDagua).setParameter("quem", ident.usuarioId()).executeUpdate();
+        return new Padrao(marcaDagua);
+    }
+
+    /** Liga preparando a cópia agora, para a recusa (senha, defeito) aparecer para quem ligou. */
+    private void mudarMarca(Material m, boolean ligada) {
+        if (ligada == m.temMarcaDagua()) {
+            return;
+        }
+        em.createNativeQuery("DELETE FROM material_marcas WHERE material_id = :id")
+                .setParameter("id", m.getId()).executeUpdate();
+        if (ligada) {
+            preparacao.lock();
+            try {
+                prepararMarca(m);
+            } finally {
+                preparacao.unlock();
+            }
+        }
+        m.mudarMarcaDagua(ligada);
+    }
+
+    /** Tudo em disco e em blocos: dois PDFs de 60 MB na memória derrubariam a API. */
+    private void prepararMarca(Material m) {
+        Path original = null;
+        Path pronto = null;
+        try {
+            original = Files.createTempFile("material-", ".pdf");
+            pronto = Files.createTempFile("material-", ".pdf");
+            try (var saida = Files.newOutputStream(original)) {
+                for (long lido = 0; lido < m.getTamanho(); lido += BLOCO) {
+                    saida.write(fatia("SELECT substring(conteudo from :inicio for :tamanho) FROM materials"
+                            + " WHERE id = :id", m.getId(), lido, BLOCO));
+                }
+            }
+            var espaco = MarcaDagua.preparar(original, pronto);
+            gravarPreparado(m.getId(), pronto, espaco);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        } finally {
+            apagar(original);
+            apagar(pronto);
+        }
+    }
+
+    private void gravarPreparado(Integer materialId, Path pronto, MarcaDagua.Espaco espaco) {
+        em.unwrap(org.hibernate.Session.class).doWork(conexao -> {
+            try (var comando = conexao.prepareStatement("""
+                    INSERT INTO material_marcas (material_id, conteudo, tamanho, espaco_inicio, espaco_tamanho)
+                    VALUES (?, ?, ?, ?, ?)""");
+                    var entrada = Files.newInputStream(pronto)) {
+                var tamanho = Math.toIntExact(Files.size(pronto));
+                comando.setInt(1, materialId);
+                comando.setBinaryStream(2, entrada, tamanho);
+                comando.setInt(3, tamanho);
+                comando.setInt(4, espaco.inicio());
+                comando.setInt(5, espaco.tamanho());
+                comando.executeUpdate();
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+        });
+    }
+
+    private static void apagar(Path arquivo) {
+        try {
+            if (arquivo != null) {
+                Files.deleteIfExists(arquivo);
+            }
+        } catch (IOException e) {
+            arquivo.toFile().deleteOnExit();
+        }
+    }
+
     // --- o professor publicando ----------------------------------------------
 
-    /** Recebe o PDF e o guarda em rascunho: nenhum aluno vê antes de publicar. */
+    /**
+     * Recebe o PDF e o guarda em rascunho: nenhum aluno vê antes de publicar. Sem dizer se leva
+     * marca d'água, vale o padrão — e o PDF que não a aceita é recusado, em vez de entrar sem ela.
+     */
     @Transactional
     public Resumo criar(Identidade ident, String titulo, byte[] conteudo, String arquivoNome,
-            List<Turma> turmas, List<String> alunos) {
+            List<Turma> turmas, List<String> alunos, Boolean marcaDagua) {
         ident.exigirOperador();
         var limpo = titulo == null ? "" : titulo.strip();
         if (limpo.isEmpty()) {
@@ -221,15 +391,24 @@ public class MateriaisServico {
                 .getSingleResult()).intValue();
         var m = materiais.findById(id).orElseThrow();
         enderecar(m, turmas, alunos);
+        try {
+            mudarMarca(m, marcaDagua == null ? padrao(ident).marcaDagua() : marcaDagua);
+        } catch (RegraDeNegocio e) {
+            throw new RegraDeNegocio(e.getMessage() + " Para enviar assim mesmo, use Materiais › Enviar material"
+                    + " com a marca d'água desmarcada.");
+        }
         return resumo(m, null);
     }
 
     /** Título, quem alcança, e publicar ou tirar do ar. */
     @Transactional
     public Resumo editar(Identidade ident, String referencia, String titulo, String status,
-            List<Turma> turmas, List<String> alunos, String categoria, Instant agora) {
+            List<Turma> turmas, List<String> alunos, String categoria, Boolean marcaDagua, Instant agora) {
         ident.exigirOperador();
         var m = exigir(referencia);
+        if (marcaDagua != null) {
+            mudarMarca(m, marcaDagua);
+        }
         if (categoria != null) {
             m.mudarCategoria(br.com.plataforma.comum.Categoria.limpar(categoria));
         }

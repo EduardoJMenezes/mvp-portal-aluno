@@ -2,6 +2,7 @@
 
 import { useId, useState, type FormEvent } from "react";
 import { Modal, useSaida } from "@/components/Camadas";
+import { VerPdf } from "@/components/PreviaDoPdf";
 import { Aviso, Botao, BotaoLink, Campo, Cartao, Estado, Etiqueta, Pagina, TituloDeSecao, Vazio, useConfirmar } from "@/components/ui";
 import { EditarCategoria, categoriasDe } from "@/components/Categoria";
 import { api, useDados, type Material } from "@/lib/api";
@@ -12,6 +13,8 @@ export default function MateriaisDoProfessor() {
   const turmas = useDados(() => api.turmas());
   const [erro, setErro] = useState("");
   const [enviando, setEnviando] = useState(false);
+  const padrao = useDados(() => api.padraoDosMateriais());
+  const [vendoMarca, setVendoMarca] = useState<Material | null>(null);
   const [dialogo, confirmar] = useConfirmar();
 
   async function executar(acao: () => Promise<unknown>) {
@@ -48,11 +51,23 @@ export default function MateriaisDoProfessor() {
         <Enviar
           turmas={turmas.dados?.map((t) => t.nome) ?? []}
           erro={erro}
-          aoEnviar={(arquivo, titulo) => executar(() => api.enviarMaterial(arquivo, titulo, [], []))}
+          marcaDeInicio={padrao.dados?.marca_dagua ?? false}
+          aoEnviar={(arquivo, titulo, marca) => executar(() => api.enviarMaterial(arquivo, titulo, [], [], marca))}
           aoFechar={() => { setEnviando(false); setErro(""); }}
         />
       )}
+      {vendoMarca && <VerPdf material={vendoMarca} exemplo aoFechar={() => setVendoMarca(null)} />}
       {erro && !enviando && <Aviso tom="erro">{erro}</Aviso>}
+
+      {padrao.dados && (
+        <MarcaNosNovos
+          ligada={padrao.dados.marca_dagua}
+          aoMudar={(ligada) => executar(async () => {
+            await api.mudarPadraoDosMateriais(ligada);
+            await padrao.recarregar();
+          })}
+        />
+      )}
 
       <Estado {...lista} linhas={3} forma="lista">
         {(materiais) =>
@@ -72,6 +87,7 @@ export default function MateriaisDoProfessor() {
                         ) : (
                           <Etiqueta tom="atencao">Rascunho</Etiqueta>
                         )}
+                        {m.marca_dagua && <Etiqueta tom="info">Com marca d&apos;água</Etiqueta>}
                         <EditarCategoria
                           valor={m.categoria}
                           sugestoes={categoriasDe(materiais)}
@@ -108,6 +124,7 @@ export default function MateriaisDoProfessor() {
                       </Botao>
                     </div>
                   </div>
+                  <MarcaDoMaterial material={m} aoMudar={() => lista.recarregar()} aoVer={() => setVendoMarca(m)} />
                   <QuemAlcanca
                     material={m}
                     turmas={turmas.dados?.map((t) => t.nome) ?? []}
@@ -123,20 +140,84 @@ export default function MateriaisDoProfessor() {
   );
 }
 
+/** Liga e desliga num material. A recusa (PDF com senha) aparece aqui, junto do botão. */
+function MarcaDoMaterial({ material: m, aoMudar, aoVer }: { material: Material; aoMudar: () => Promise<unknown>; aoVer: () => void }) {
+  const [erro, setErro] = useState("");
+
+  async function mudar() {
+    setErro("");
+    try {
+      await api.marcaDaguaDoMaterial(m.material_id, !m.marca_dagua);
+      await aoMudar();
+    } catch (ex) {
+      setErro((ex as Error).message);
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-2 border-t border-borda pt-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <Botao tamanho="pequeno" onClick={mudar}>{m.marca_dagua ? "Tirar marca d'água" : "Pôr marca d'água"}</Botao>
+        {m.marca_dagua && <Botao tamanho="pequeno" onClick={aoVer}>Ver como fica</Botao>}
+        <span className="text-[13px] text-suave">
+          {m.marca_dagua
+            ? "Cada aluno abre o PDF com os dados dele. Você continua vendo o original."
+            : "Hoje o aluno abre o PDF sem os dados dele."}
+        </span>
+      </div>
+      {erro && <Aviso tom="erro">{erro}</Aviso>}
+    </div>
+  );
+}
+
+/** O padrão dos próximos envios. O que já está na lista muda no próprio material. */
+function MarcaNosNovos({ ligada, aoMudar }: { ligada: boolean; aoMudar: (ligada: boolean) => Promise<boolean> }) {
+  const [salvando, setSalvando] = useState(false);
+  return (
+    <Cartao className="flex flex-col gap-2 p-5">
+      <label className="flex w-fit cursor-pointer items-center gap-2.5 font-semibold text-tinta">
+        <input
+          type="checkbox"
+          className="size-4"
+          checked={ligada}
+          disabled={salvando}
+          onChange={async (e) => {
+            setSalvando(true);
+            await aoMudar(e.target.checked);
+            setSalvando(false);
+          }}
+        />
+        Pôr marca d&apos;água nos próximos PDFs que eu enviar
+      </label>
+      <p className="text-[13px] text-suave">
+        O nome, o e-mail e parte do CPF do aluno saem bem claros, na diagonal, em todas as páginas. Quem não tem CPF no
+        cadastro leva só o nome e o e-mail. Os materiais que já estão na lista não mudam: ligue em cada um.
+      </p>
+      <p className="text-[13px] text-suave">
+        Não recebem marca: vídeos, imagens das questões, a apostila impressa e PDF que pede senha para abrir. A marca
+        mostra de quem é a cópia, mas não impede uma foto da tela, e quem entende de PDF consegue apagá-la.
+      </p>
+    </Cartao>
+  );
+}
+
 function Enviar({
   turmas,
   erro,
+  marcaDeInicio,
   aoEnviar,
   aoFechar,
 }: {
   turmas: string[];
   /** O que o servidor recusou: aparece dentro do modal. */
   erro: string;
-  aoEnviar: (arquivo: File, titulo: string) => Promise<boolean>;
+  marcaDeInicio: boolean;
+  aoEnviar: (arquivo: File, titulo: string, marca: boolean) => Promise<boolean>;
   aoFechar: () => void;
 }) {
   const [arquivo, setArquivo] = useState<File | null>(null);
   const [titulo, setTitulo] = useState("");
+  const [marca, setMarca] = useState(marcaDeInicio);
   const [enviando, setEnviando] = useState(false);
   const saida = useSaida(aoFechar);
   const idDoFormulario = useId();
@@ -145,7 +226,7 @@ function Enviar({
     e.preventDefault();
     if (!arquivo) return;
     setEnviando(true);
-    const ok = await aoEnviar(arquivo, titulo.trim() || arquivo.name.replace(/\.pdf$/i, ""));
+    const ok = await aoEnviar(arquivo, titulo.trim() || arquivo.name.replace(/\.pdf$/i, ""), marca);
     setEnviando(false);
     if (ok) saida.fechar();
   }
@@ -173,6 +254,10 @@ function Enviar({
         <Campo rotulo="Título" dica="Vazio usa o nome do arquivo.">
           {(id) => <input id={id} maxLength={200} value={titulo} onChange={(e) => setTitulo(e.target.value)} className="campo" />}
         </Campo>
+        <label className="flex w-fit cursor-pointer items-center gap-2 text-sm text-tinta-2">
+          <input type="checkbox" checked={marca} onChange={(e) => setMarca(e.target.checked)} />
+          Pôr marca d&apos;água com os dados do aluno
+        </label>
         {erro && <Aviso tom="erro">{erro}</Aviso>}
       </form>
     </Modal>

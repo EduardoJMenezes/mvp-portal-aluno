@@ -56,6 +56,10 @@ public class Material extends Rastreavel {
     @Column(nullable = false)
     private Status status;
 
+    /** O aluno recebe o PDF com os dados dele em todas as páginas ({@link MarcaDagua}). */
+    @Column(name = "marca_dagua", nullable = false)
+    private boolean marcaDagua;
+
     @Column(name = "criado_por_id", nullable = false)
     private Integer criadoPorId;
 
@@ -131,6 +135,14 @@ public class Material extends Rastreavel {
 
     void mudarCategoria(String categoria) {
         this.categoria = categoria;
+    }
+
+    public boolean temMarcaDagua() {
+        return marcaDagua;
+    }
+
+    void mudarMarcaDagua(boolean marcaDagua) {
+        this.marcaDagua = marcaDagua;
     }
 
     void mudarStatus(Status status, Instant agora) {

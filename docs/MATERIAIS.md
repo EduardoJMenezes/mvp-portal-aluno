@@ -154,10 +154,42 @@ verdade só dentro de um aplicativo instalado, e mesmo assim: no Android o
 sistema recusa a captura, no iOS nem para app nativo existe. E sempre sobra a
 foto com outro celular.
 
-O passo seguinte, se o material virar produto, é entregar página por página com
-marca d'água gravada pelo servidor — aí o vazamento tem dono. A marca d'água com
-nome e e-mail do aluno está desenhada, mas **depende do "sim" do professor**,
-porque ela aparece para o aluno.
+O que o vazamento ganha é dono: é para isso que serve a marca d'água, abaixo.
+
+### Marca d'água: a cópia é de quem abriu
+
+O professor liga por material, em Materiais; um padrão decide como nascem os
+próximos envios (`material_padrao`, desligado até ele ligar). Ligada, o aluno
+recebe o PDF com o nome, o e-mail e parte do CPF dele na diagonal, em todas as
+páginas.
+
+* **CPF mascarado (`123.***.***-09`).** Nome e e-mail já apontam uma pessoa só;
+  o número inteiro circularia junto se o arquivo vazasse. É o princípio da
+  necessidade da LGPD (art. 6º, III). Conta antiga sem CPF leva nome e e-mail. O
+  formato mora em `MarcaDagua.linhas`. O aluno é avisado no leitor e nos termos
+  (item 8).
+* **Uma preparação por material, nenhuma cópia por aluno.** Ao ligar,
+  `MarcaDagua.preparar` regrava o PDF com um desenho só, que todas as páginas
+  repetem, e cujo conteúdo é um espaço reservado de tamanho fixo
+  (`material_marcas`). A cada faixa pedida, `MateriaisServico.fatia` troca esse
+  espaço pelos dados de quem pediu. O tamanho não muda, então o arquivo segue
+  saindo em faixas, e os dados do aluno não vão para arquivo, log nem endereço.
+* **O original não sai para o aluno.** `abrirArquivo` devolve um `Arquivo` que já
+  sabe se é o original ou a cópia, e só por ele se leem os bytes. Se a cópia
+  preparada faltar, o pedido é recusado. O operador vê o original; a prévia do
+  aluno e "Ver como fica" mostram um aluno inventado.
+* **As letras são desenho, não texto.** O copiar e a busca do leitor não acham a
+  marca, e o PDF não depende de fonte.
+* **O que não aceita marca é recusado na hora, para o professor**: PDF que pede
+  senha para abrir ou com defeito. Ele nunca entra sem marca em silêncio. PDF só
+  com restrição de copiar ou imprimir recebe a marca, e a cópia sai sem a
+  restrição.
+* **O que ela não faz.** Não impede foto da tela, e quem entende de PDF consegue
+  apagá-la. Ela identifica, não tranca.
+
+Mudou o desenho das páginas? As cópias já preparadas têm o antigo: tire e ponha a
+marca de novo. O texto escrito muda na hora. Medido em 30/12/2026 com `-Xmx768m`:
+preparar 58 MB leva 2 s, e a faixa que contém a marca, 8 ms.
 
 ## Modelo de dados
 
@@ -166,6 +198,8 @@ porque ela aparece para o aluno.
 | `materials` | título, tipo, tamanho, situação (`RASCUNHO`/`PUBLICADO`), quem criou, e o PDF numa coluna `EXTERNAL` carregada só quando alguém lê o arquivo |
 | `material_classes` | material × turma — acesso da turma inteira |
 | `material_students` | material × aluno — acesso individual (é onde a venda futura escreve) |
+| `material_marcas` | a cópia preparada do material com marca d'água, e onde fica o espaço dos dados do aluno |
+| `material_padrao` | uma linha: se o material novo nasce com marca d'água |
 | `material_annotations` | material × aluno × página → os traços daquela página, em JSON |
 
 Remoção é lógica (`removido_em`), como no resto do sistema: material removido
@@ -180,7 +214,8 @@ Professor (`/api/admin/materiais`):
 | `GET /` | lista com situação, tamanho e quem alcança |
 | `POST /` | envia o PDF e cria em rascunho |
 | `GET /{id}` | detalhe, com as turmas e os alunos |
-| `PATCH /{id}` | título, situação (publicar/tirar do ar), turmas e alunos |
+| `PATCH /{id}` | título, situação (publicar/tirar do ar), turmas, alunos e `marca_dagua` |
+| `GET /padrao`, `PUT /padrao` | se o material novo nasce com marca d'água |
 | `DELETE /{id}` | remoção lógica |
 
 Aluno (`/api/aluno/materiais`):

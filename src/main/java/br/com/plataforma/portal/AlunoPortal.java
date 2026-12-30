@@ -23,6 +23,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import tools.jackson.databind.ObjectMapper;
 
@@ -178,12 +179,14 @@ public class AlunoPortal {
     /**
      * O PDF, em faixas de bytes. Cada faixa passa pela sessão: o endereço não é link que se
      * repassa. É assim que o leitor abre a página 180 de uma apostila de 323 sem baixar o resto.
+     * No material com marca d'água, os bytes são os da cópia de quem pediu; {@code exemplo} mostra
+     * ao professor como ela sai.
      */
     @GetMapping("/materiais/{material}/arquivo")
     public ResponseEntity<?> arquivo(@AuthenticationPrincipal Identidade ident, @PathVariable String material,
-            HttpServletRequest pedido) {
-        var m = materiais.abrirArquivo(ident, material);
-        long total = m.getTamanho();
+            @RequestParam(defaultValue = "false") boolean exemplo, HttpServletRequest pedido) {
+        var m = materiais.abrirArquivo(ident, material, exemplo);
+        long total = m.tamanho();
         var faixa = faixa(pedido.getHeader("Range"), total);
         var tipo = MediaType.parseMediaType(MateriaisServico.TIPO);
 
@@ -206,7 +209,7 @@ public class AlunoPortal {
                         if (lido >= total) {
                             return -1;
                         }
-                        pedaco = materiais.fatia(m.getId(), lido, (int) Math.min(1 << 20, total - lido));
+                        pedaco = materiais.fatia(m, lido, (int) Math.min(1 << 20, total - lido));
                         posicao = 0;
                         if (pedaco.length == 0) {
                             return -1;
@@ -228,7 +231,7 @@ public class AlunoPortal {
         }
         return cabecalhosDoArquivo(206).contentType(tipo)
                 .header(HttpHeaders.CONTENT_RANGE, "bytes %d-%d/%d".formatted(inicio, fim, total))
-                .body(materiais.fatia(m.getId(), inicio, (int) (fim - inicio + 1)));
+                .body(materiais.fatia(m, inicio, (int) (fim - inicio + 1)));
     }
 
     /** Traduz o {@code Range} em [início, fim]. Uma faixa só — é o que o leitor pede. */
