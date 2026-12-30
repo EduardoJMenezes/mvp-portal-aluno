@@ -124,7 +124,7 @@ export function OndeRevisar({ analise, legenda = "Os assuntos em que você mais 
         </TituloDeSecao>
       )}
       <p className={`${semTitulo ? "" : "-mt-1 "}text-[15px] text-suave`}>{legenda}</p>
-      <ul className="grid gap-3 md:grid-cols-2">
+      <ul className="grid grid-cols-1 gap-3 md:grid-cols-2">
         {analise.map((t) => (
           <Cartao key={t.topico} como="li" className="flex flex-col gap-3 p-5">
             <div className="flex items-center justify-between gap-2">

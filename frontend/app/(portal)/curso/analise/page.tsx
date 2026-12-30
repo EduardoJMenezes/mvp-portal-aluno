@@ -12,6 +12,7 @@ import { Aviso, Botao, BotaoLink, Cartao, Estado, Etiqueta, Pagina, TituloDeSeca
 import { api, useDados, type AnaliseDaSecao, type ConteudoDaTurma, type LigacaoDaAnalise, type QuestaoDaAnalise } from "@/lib/api";
 import { enderecoDaSecao, enderecoDoCapitulo } from "@/lib/curso";
 import { plural, porcento } from "@/lib/formato";
+import { useVoltar } from "@/lib/historico";
 
 // A análise de quem terminou as questões de uma seção, como o professor desenhou: a grade verde e
 // vermelha, o desempenho por assunto contra a média da turma, e os blocos de acertos e erros com a
@@ -192,6 +193,8 @@ function Conteudo({ a, moduloId, turmas }: { a: AnaliseDaSecao; moduloId: number
 function Painel({ a, aberto, turmas, mudar }: { a: AnaliseDaSecao; aberto: Aberto; turmas: ConteudoDaTurma[]; mudar: (novo: Aberto | null) => void }) {
   const [visivel, setVisivel] = useState(true);
   const fechar = () => setVisivel(false);
+  // O voltar do celular fecha o painel, como o X: ele veio da análise e é para ela que volta.
+  useVoltar("painel", visivel, fechar);
 
   if (aberto.tipo === "video") {
     const item = turmas.flatMap((t) => t.modulos).flatMap((m) => m.submodulos).flatMap((s) => s.itens).find((i) => i.id === aberto.ligacao.item_id);

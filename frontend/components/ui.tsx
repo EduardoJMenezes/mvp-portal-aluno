@@ -2,7 +2,9 @@
 
 import { ArrowLeft, ChevronDown, ChevronRight, CircleCheck, CircleX, ExternalLink, Info, LoaderCircle, TriangleAlert, type LucideIcon } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { createContext, use, useCallback, useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type FormEvent, type FormHTMLAttributes, type MouseEvent, type ReactNode, type Ref } from "react";
+import { useVoltar, veioDe } from "@/lib/historico";
 import { Modal } from "./Camadas";
 import { Carregando, type FormaDoCarregamento } from "./Esqueleto";
 
@@ -315,12 +317,21 @@ export function Pagina({
   estreita?: boolean;
   children: ReactNode;
 }) {
+  const router = useRouter();
   return (
     // A tela nova entra esmaecendo e subindo um pouco (.tela-entra), só ela: nada de foto da tela
     // antiga por cima (o View Transition fazia isso, e com dado chegando depois ficava sobreposto).
     <main className={`tela-entra mx-auto w-full px-4 pb-16 pt-6 sm:px-6 sm:pt-8 ${estreita ? "max-w-3xl" : "max-w-6xl"}`}>
       {voltar && (
-        <Link href={voltar.href} className="mb-3 inline-flex items-center gap-1.5 text-sm font-medium text-suave hover:text-acento">
+        <Link
+          href={voltar.href}
+          onClick={(e) => {
+            // Se foi de lá que ele veio, volta de verdade: a tela reaparece no ponto em que estava.
+            if (!veioDe(voltar.href) || e.metaKey || e.ctrlKey || e.shiftKey) return;
+            e.preventDefault();
+            router.back();
+          }}
+          className="mb-3 inline-flex items-center gap-1.5 text-sm font-medium text-suave hover:text-acento">
           <ArrowLeft aria-hidden="true" className="size-4" /> {voltar.rotulo}
         </Link>
       )}
@@ -456,17 +467,22 @@ export function Abas<T extends string>({ abas, atual, aoTrocar }: { abas: { valo
 
 type PedidoDeConfirmacao = { titulo: string; texto?: ReactNode; confirmar: string; perigo?: boolean };
 
-/** `confirmar()` abre um modal pequeno e devolve a escolha. */
-export function useConfirmar(): [ReactNode, (pedido: PedidoDeConfirmacao) => Promise<boolean>] {
+/**
+ * `confirmar()` abre um modal pequeno e devolve a escolha. `voltarFecha`: o voltar do navegador
+ * fecha a pergunta (vale como "Cancelar") em vez de sair da tela.
+ */
+export function useConfirmar({ voltarFecha = false }: { voltarFecha?: boolean } = {}): [ReactNode, (pedido: PedidoDeConfirmacao) => Promise<boolean>] {
   // O pedido fica guardado depois de respondido: o modal ainda o mostra enquanto sai da tela.
   const [pedido, setPedido] = useState<PedidoDeConfirmacao | null>(null);
   const [aberto, setAberto] = useState(false);
   const resolver = useRef<(sim: boolean) => void>(() => {});
 
+  const { soltar } = useVoltar("pergunta", voltarFecha && aberto, () => fechar(false));
   const fechar = useCallback((sim: boolean) => {
     setAberto(false);
-    resolver.current(sim);
-  }, []);
+    // A resposta sai depois de o histórico se acertar: quem perguntou pode navegar em seguida.
+    void soltar().then(() => resolver.current(sim));
+  }, [soltar]);
 
   const confirmar = useCallback((novo: PedidoDeConfirmacao) => {
     setPedido(novo);

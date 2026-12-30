@@ -45,42 +45,81 @@ export function AbasDaSala({ alturaDoChat }: { alturaDoChat: string }) {
   );
 }
 
+/** O que o botão da sala mostra: o tempo que falta da sessão, ou quem está estudando. */
+function RostoDoBotao({ curto = false }: { curto?: boolean }) {
+  const s = useSala();
+  const estudando = s.sala?.presentes.length ?? 0;
+  return (
+    <>
+      {s.sessao ? (
+        <>
+          <Timer className="size-5 shrink-0 text-acento" aria-hidden="true" />
+          <TempoQueFalta fim={s.sessao.fim_previsto} />
+          {!curto && <span className="max-w-[10rem] truncate font-normal text-tinta-2">{s.sessao.objetivo}</span>}
+        </>
+      ) : (
+        <>
+          <span className="relative">
+            <Users className="size-5 text-acento" aria-hidden="true" />
+            {s.naSala && <span aria-hidden="true" className="absolute -bottom-0.5 -right-0.5 size-2.5 rounded-full border-2 border-papel bg-sucesso-vivo" />}
+          </span>
+          <span>{curto ? "Sala" : s.naSala || !s.podeSentar ? "Sala de estudo" : "Entrar na sala de estudo"}</span>
+          {estudando > 0 && <span className="rounded-full bg-lilas px-2 text-[12px] tabular-nums text-acento-forte">{estudando}</span>}
+        </>
+      )}
+      {s.naoLidas > 0 && <span className="rounded-full bg-erro-vivo px-2 text-[12px] tabular-nums text-white">{s.naoLidas}</span>}
+    </>
+  );
+}
+
+/** A doca aparece nesta tela? Na prova de um simulado e na própria página da sala, não. */
+function useDoca() {
+  const s = useSala();
+  const caminho = usePathname() ?? "/";
+  const estudando = s.sala?.presentes.length ?? 0;
+  return {
+    s,
+    aparece: s.disponivel && !s.emProva && !caminho.startsWith("/sala"),
+    rotulo: `Sala de estudo: ${s.sessao ? `sessão em andamento, ${s.sessao.objetivo}` : `${estudando} estudando`}${s.naoLidas ? `, ${s.naoLidas} mensagens novas` : ""}`,
+  };
+}
+
+/** No celular o botão da sala mora no cabeçalho: solto no canto, cobria os botões da página. */
+export function SalaNoCabecalho() {
+  const { s, aparece, rotulo } = useDoca();
+  if (!aparece) return null;
+  return (
+    <button
+      type="button"
+      onClick={() => s.setAberta(!s.aberta)}
+      aria-expanded={s.aberta}
+      aria-label={rotulo}
+      className="flex h-10 items-center gap-1.5 rounded-full border border-borda bg-papel px-3 text-[14px] font-semibold text-tinta active:scale-95 md:hidden"
+    >
+      <RostoDoBotao curto />
+    </button>
+  );
+}
+
 /**
  * A sala no canto da tela, em qualquer página do portal: o aluno abre a aula e continua na sala,
  * sem segunda aba. Recolhida, é um botão com o tempo que falta da sessão (ou quantos estão
- * estudando). Na prova de um simulado ela some (o relógio da sessão continua).
+ * estudando): no canto, em tela grande; no cabeçalho, no celular. Na prova de um simulado ela some
+ * (o relógio da sessão continua).
  */
 export function Doca() {
-  const s = useSala();
-  const caminho = usePathname() ?? "/";
-  if (!s.disponivel || s.emProva || caminho.startsWith("/sala")) return null;
-  const estudando = s.sala?.presentes.length ?? 0;
+  const { s, aparece, rotulo } = useDoca();
+  if (!aparece) return null;
 
   if (!s.aberta) {
     return (
       <button
         type="button"
         onClick={() => s.setAberta(true)}
-        className="fixed bottom-4 right-4 z-30 flex max-w-[calc(100vw-2rem)] items-center gap-2 rounded-full border-2 border-[#2b2140] bg-papel py-2 pl-3 pr-4 text-[14px] font-semibold text-tinta shadow-suave transition-transform hover:-translate-y-0.5 active:scale-95 print:hidden"
-        aria-label={`Sala de estudo: ${s.sessao ? `sessão em andamento, ${s.sessao.objetivo}` : `${estudando} estudando`}${s.naoLidas ? `, ${s.naoLidas} mensagens novas` : ""}`}
+        className="fixed bottom-4 right-4 z-30 hidden max-w-[calc(100vw-2rem)] items-center gap-2 rounded-full border-2 border-[#2b2140] bg-papel py-2 pl-3 pr-4 text-[14px] font-semibold text-tinta shadow-suave transition-transform hover:-translate-y-0.5 active:scale-95 md:flex print:hidden"
+        aria-label={rotulo}
       >
-        {s.sessao ? (
-          <>
-            <Timer className="size-5 shrink-0 text-acento" aria-hidden="true" />
-            <TempoQueFalta fim={s.sessao.fim_previsto} />
-            <span className="max-w-[10rem] truncate font-normal text-tinta-2">{s.sessao.objetivo}</span>
-          </>
-        ) : (
-          <>
-            <span className="relative">
-              <Users className="size-5 text-acento" aria-hidden="true" />
-              {s.naSala && <span aria-hidden="true" className="absolute -bottom-0.5 -right-0.5 size-2.5 rounded-full border-2 border-papel bg-sucesso-vivo" />}
-            </span>
-            <span>{s.naSala || !s.podeSentar ? "Sala de estudo" : "Entrar na sala de estudo"}</span>
-            {estudando > 0 && <span className="rounded-full bg-lilas px-2 text-[12px] tabular-nums text-acento-forte">{estudando}</span>}
-          </>
-        )}
-        {s.naoLidas > 0 && <span className="rounded-full bg-erro-vivo px-2 text-[12px] tabular-nums text-white">{s.naoLidas}</span>}
+        <RostoDoBotao />
       </button>
     );
   }
@@ -88,9 +127,10 @@ export function Doca() {
   return (
     <section
       aria-label="Sala de estudo"
-      className="fixed bottom-4 right-4 z-30 flex max-h-[min(46rem,calc(100dvh-6rem))] w-[min(24rem,calc(100vw-2rem))] flex-col gap-3 overflow-y-auto rounded-cartao border-2 border-[#2b2140] bg-papel p-3 shadow-suave print:hidden"
+      // As partes não encolhem: em tela baixa quem rola é o painel, com o título preso em cima.
+      className="fixed inset-x-2 bottom-2 z-30 flex max-h-[calc(100dvh-5rem)] flex-col gap-3 overflow-y-auto overscroll-contain rounded-cartao md:inset-x-auto md:bottom-4 md:right-4 md:max-h-[min(46rem,calc(100dvh-6rem))] md:w-96 [&>*]:shrink-0 border-2 border-[#2b2140] bg-papel p-3 shadow-suave print:hidden"
     >
-      <header className="flex items-center gap-1">
+      <header className="sticky -top-3 z-10 -mx-3 -mt-3 flex items-center gap-1 bg-papel px-3 pb-1 pt-3">
         <h2 className="flex flex-1 items-center gap-2 font-titulo text-[15px] font-bold text-tinta">
           <Users className="size-4 text-acento" aria-hidden="true" /> Sala de estudo
         </h2>

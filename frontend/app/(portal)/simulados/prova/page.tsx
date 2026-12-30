@@ -1,12 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { GradeQuestoes } from "@/components/GradeQuestoes";
 import { Aviso, Botao, BotaoLink, Cartao, Carregando, Pagina, useConfirmar } from "@/components/ui";
 import { api, ErroApi, type Prova } from "@/lib/api";
 import { emBrasilia, plural, relogio } from "@/lib/formato";
+import { useVoltar } from "@/lib/historico";
 import { AVISO_DA_PREVIA, useNaPrevia } from "@/lib/sessao";
 import { TextoFormatado } from "@/lib/texto";
 
@@ -101,10 +102,23 @@ function EmAndamento({ prova, aoAcabar }: { prova: Prova; aoAcabar: () => Promis
   const [restante, setRestante] = useState(prova.segundos_restantes ?? 0);
   const [erro, setErro] = useState("");
   const [entregando, setEntregando] = useState(false);
-  const [dialogo, confirmar] = useConfirmar();
+  const [dialogo, confirmar] = useConfirmar({ voltarFecha: true });
+  const router = useRouter();
   // Na prévia o professor marca só na tela, para ver a prova andar: nada vai ao servidor.
   const previa = useNaPrevia();
   const primeiraVez = useRef(true);
+
+  // O voltar do celular não tira ninguém da prova por engano: pergunta antes, e o tempo não para.
+  const guarda = useVoltar("prova", !previa, () => void perguntarSeSai());
+  async function perguntarSeSai() {
+    const sai = await confirmar({
+      titulo: "Sair da prova?",
+      texto: "O tempo continua correndo. O que você marcou está salvo, e dá para voltar enquanto houver tempo.",
+      confirmar: "Sair da prova",
+    });
+    if (sai) router.replace("/simulados/");
+    else guarda.rearmar();
+  }
 
   // O relógio daqui só mostra o prazo que o backend deu. Zerou, recarrega: é
   // lá que a entrega automática acontece.
@@ -317,7 +331,7 @@ function EmAndamento({ prova, aoAcabar }: { prova: Prova; aoAcabar: () => Promis
             {entregando ? "Entregando…" : "Entregar prova"}
           </Botao>
           {previa && <p className="text-center text-[13px] text-suave">{AVISO_DA_PREVIA} As marcações ficam só nesta tela.</p>}
-          <Link href="/simulados/" className="text-center text-sm text-suave hover:text-acento">
+          <Link href="/simulados/" replace className="text-center text-sm text-suave hover:text-acento">
             Sair sem entregar (o tempo continua)
           </Link>
         </aside>

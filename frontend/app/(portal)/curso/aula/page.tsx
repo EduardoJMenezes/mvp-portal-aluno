@@ -73,6 +73,16 @@ function Modulo({ turmas, recarregar }: { turmas: ConteudoDaTurma[]; recarregar:
   const terminada =
     acompanha && !!secao && secao.itens.length > 0 && secao.itens.every((i) => i.questao?.respondida && i.questao.correta != null);
 
+  // No celular a lista fica embaixo da aula: quem escolhe outra, ou toca em Próximo, é levado ao
+  // começo dela. Sem isso a questão abria no meio das alternativas, com o enunciado fora da tela.
+  const conteudo = useRef<HTMLDivElement>(null);
+  const itemNaTela = useRef(itemId);
+  useEffect(() => {
+    if (itemNaTela.current === itemId) return;
+    itemNaTela.current = itemId;
+    if (window.matchMedia("(max-width: 1023px)").matches) conteudo.current?.scrollIntoView({ block: "start" });
+  }, [itemId]);
+
   // Capítulo de várias seções sem nenhuma escolhida: quem escolhe é a tela do capítulo.
   useEffect(() => {
     if (modulo && !secao && variasSecoes) router.replace(enderecoDoCapitulo(modulo.id));
@@ -163,7 +173,7 @@ function Modulo({ turmas, recarregar }: { turmas: ConteudoDaTurma[]; recarregar:
         </div>
       )}
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_20rem]">
-        <div className="flex min-w-0 flex-col gap-3">
+        <div ref={conteudo} className="flex min-w-0 scroll-mt-20 flex-col gap-3">
           {!atual ? (
             <Aviso tom="info" titulo="Ainda sem aula neste capítulo">
               As aulas ao vivo dele estão na lista. Depois de cada uma, a gravação aparece aqui.

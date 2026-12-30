@@ -7,9 +7,10 @@ import { usePathname, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, type MouseEvent, type ReactNode } from "react";
 import { api, useDados, type BotaoDoAluno, type Funcionalidade } from "@/lib/api";
 import { aplicarPreferencias } from "@/lib/feedback";
+import { GuardaDaRolagem } from "@/lib/historico";
 import { ehOperador, useSessao, useUsuario } from "@/lib/sessao";
 import { Botao } from "./ui";
-import { Doca } from "./sala/Doca";
+import { Doca, SalaNoCabecalho } from "./sala/Doca";
 import { EntradaDaSala } from "./sala/Entrada";
 import { SalaProvider } from "./sala/useSala";
 import logo from "@/marca/logo.png";
@@ -252,6 +253,9 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <SalaProvider>
+      <Suspense>
+        <GuardaDaRolagem />
+      </Suspense>
       <a href="#conteudo" className="sr-only z-50 rounded-campo bg-acento px-4 py-2 text-white focus:not-sr-only focus:fixed focus:left-4 focus:top-3">
         Pular para o conteúdo
       </a>
@@ -291,49 +295,52 @@ export function AppShell({ children }: { children: ReactNode }) {
             )}
           </nav>
 
-          <details className="relative ml-auto shrink-0">
-            <summary className="flex cursor-pointer list-none items-center gap-2 rounded-full py-1 pl-1 pr-2 hover:bg-canvas [&::-webkit-details-marker]:hidden">
-              <span className="flex size-9 items-center justify-center rounded-full bg-lilas text-xs font-bold text-acento-forte" aria-hidden="true">{iniciais}</span>
-              <span className="hidden max-w-40 truncate text-sm font-medium text-tinta sm:inline">{usuario.nome}</span>
-              <ChevronDown aria-hidden="true" className="hidden size-4 text-suave sm:block" />
-            </summary>
-            <div className="absolute right-0 top-12 w-64 rounded-cartao border border-borda bg-papel p-1.5 shadow-suave">
-              <div className="border-b border-borda px-3 pb-2.5 pt-1.5">
-                <p className="truncate font-semibold text-tinta">{usuario.nome}</p>
-                <p className="truncate text-[13px] text-suave">{usuario.email}</p>
-                <p className="mt-1 text-[13px] text-suave">
-                  {usuario.papel === "ALUNO" ? "Aluno" : usuario.papel === "ADMIN" ? "Administrador" : "Gerenciador"}
-                  {usuario.turmas.length > 0 && `, ${usuario.turmas.join(", ")}`}
-                </p>
-              </div>
-              <Link href="/conta/" onClick={fecharMenu} className="mt-1 block rounded-lg px-3 py-2 text-[15px] text-tinta hover:bg-canvas">
-                Minha conta
-              </Link>
-              {!operador && !usuario.trocar_senha && (
-                <>
-                  <Link href="/conquistas/" onClick={fecharMenu} className="block rounded-lg px-3 py-2 text-[15px] text-tinta hover:bg-canvas">
-                    Emblemas e avatar
-                  </Link>
+          <div className="ml-auto flex shrink-0 items-center gap-2">
+            <SalaNoCabecalho />
+            <details className="relative shrink-0">
+              <summary className="flex cursor-pointer list-none items-center gap-2 rounded-full py-1 pl-1 pr-2 hover:bg-canvas [&::-webkit-details-marker]:hidden">
+                <span className="flex size-9 items-center justify-center rounded-full bg-lilas text-xs font-bold text-acento-forte" aria-hidden="true">{iniciais}</span>
+                <span className="hidden max-w-40 truncate text-sm font-medium text-tinta sm:inline">{usuario.nome}</span>
+                <ChevronDown aria-hidden="true" className="hidden size-4 text-suave sm:block" />
+              </summary>
+              <div className="absolute right-0 top-12 w-64 rounded-cartao border border-borda bg-papel p-1.5 shadow-suave">
+                <div className="border-b border-borda px-3 pb-2.5 pt-1.5">
+                  <p className="truncate font-semibold text-tinta">{usuario.nome}</p>
+                  <p className="truncate text-[13px] text-suave">{usuario.email}</p>
+                  <p className="mt-1 text-[13px] text-suave">
+                    {usuario.papel === "ALUNO" ? "Aluno" : usuario.papel === "ADMIN" ? "Administrador" : "Gerenciador"}
+                    {usuario.turmas.length > 0 && `, ${usuario.turmas.join(", ")}`}
+                  </p>
+                </div>
+                <Link href="/conta/" onClick={fecharMenu} className="mt-1 block rounded-lg px-3 py-2 text-[15px] text-tinta hover:bg-canvas">
+                  Minha conta
+                </Link>
+                {!operador && !usuario.trocar_senha && (
+                  <>
+                    <Link href="/conquistas/" onClick={fecharMenu} className="block rounded-lg px-3 py-2 text-[15px] text-tinta hover:bg-canvas">
+                      Emblemas e avatar
+                    </Link>
+                    <Link href="/sala/" onClick={fecharMenu} className="block rounded-lg px-3 py-2 text-[15px] text-tinta hover:bg-canvas">
+                      Sala de estudo
+                    </Link>
+                  </>
+                )}
+                {operador && (
                   <Link href="/sala/" onClick={fecharMenu} className="block rounded-lg px-3 py-2 text-[15px] text-tinta hover:bg-canvas">
-                    Sala de estudo
+                    Ver a sala de estudo
                   </Link>
-                </>
-              )}
-              {operador && (
-                <Link href="/sala/" onClick={fecharMenu} className="block rounded-lg px-3 py-2 text-[15px] text-tinta hover:bg-canvas">
-                  Ver a sala de estudo
-                </Link>
-              )}
-              {operador && (
-                <Link href="/admin/claude/" onClick={fecharMenu} className="block rounded-lg px-3 py-2 text-[15px] text-tinta hover:bg-canvas">
-                  Conectar ao Claude
-                </Link>
-              )}
-              <button type="button" onClick={() => void sair()} className="block w-full rounded-lg px-3 py-2 text-left text-[15px] text-erro hover:bg-erro-fundo">
-                Sair
-              </button>
-            </div>
-          </details>
+                )}
+                {operador && (
+                  <Link href="/admin/claude/" onClick={fecharMenu} className="block rounded-lg px-3 py-2 text-[15px] text-tinta hover:bg-canvas">
+                    Conectar ao Claude
+                  </Link>
+                )}
+                <button type="button" onClick={() => void sair()} className="block w-full rounded-lg px-3 py-2 text-left text-[15px] text-erro hover:bg-erro-fundo">
+                  Sair
+                </button>
+              </div>
+            </details>
+          </div>
         </div>
       </header>
       <div id="conteudo" className="arcos">{children}</div>

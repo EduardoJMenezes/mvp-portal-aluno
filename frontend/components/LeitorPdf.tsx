@@ -561,14 +561,42 @@ export function LeitorPdf({ materialId }: { materialId: number }) {
           }
           return proximas;
         });
-        const visivel = entradas.filter((e) => e.isIntersecting).map((e) => Number((e.target as HTMLElement).dataset.pagina));
-        if (visivel.length) setPagina(Math.min(...visivel));
       },
       { root: alvo, rootMargin: "100% 0px" },
     );
     alvo.querySelectorAll("[data-pagina]").forEach((no) => observador.observe(no));
     return () => observador.disconnect();
   }, [documento]);
+
+  // --- em que página ele está ------------------------------------------------
+  // `visiveis` inclui as vizinhas, desenhadas antes de aparecer; a página dele é a que passa pelo
+  // terço de cima da tela. No fim da rolagem é a última, que pode ser curta demais para chegar lá.
+  useEffect(() => {
+    const alvo = rolagem.current;
+    // Antes das dimensões todas as páginas têm altura zero, empilhadas no topo.
+    if (!alvo || !documento || !dimensoes) return;
+    let quadro = 0;
+    const medir = () => {
+      quadro = 0;
+      if (alvo.scrollTop > 0 && alvo.scrollTop + alvo.clientHeight >= alvo.scrollHeight - 2) return setPagina(documento.numPages);
+      const linha = alvo.getBoundingClientRect().top + alvo.clientHeight * 0.3;
+      let atual = 0;
+      for (const numero of visiveis) {
+        const topo = alvo.querySelector(`[data-pagina="${numero}"]`)?.getBoundingClientRect().top;
+        if (topo !== undefined && topo <= linha) atual = Math.max(atual, numero);
+      }
+      if (atual) setPagina(atual);
+    };
+    const aoRolar = () => {
+      quadro ||= requestAnimationFrame(medir);
+    };
+    aoRolar();
+    alvo.addEventListener("scroll", aoRolar, { passive: true });
+    return () => {
+      cancelAnimationFrame(quadro);
+      alvo.removeEventListener("scroll", aoRolar);
+    };
+  }, [documento, dimensoes, visiveis]);
 
   // --- voltar para onde parou -------------------------------------------------
   // Guarda a página em foco e, ao reabrir, pula para ela. Só depois de as
