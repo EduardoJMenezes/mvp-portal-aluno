@@ -89,7 +89,7 @@ public class ConquistasServico {
 
         var capitulos = ident.emPrevia() ? List.<CapituloLido>of() : capitulos(aluno);
         var linhasDe = capitulos.stream().flatMap(c -> c.capitulo().linhas().stream())
-                .map(l -> new OfensivaServico.Linha(l.id(), 0, l.questao(), l.criadaEm())).toList();
+                .map(l -> new OfensivaServico.Linha(l.id(), 0, l.questao(), l.criadaEm(), false)).toList();
         var concluidas = ofensiva.concluidos(Set.of(aluno), linhasDe).getOrDefault(aluno, Map.of());
         var acertos = acertos(aluno, linhasDe.stream().filter(OfensivaServico.Linha::questao).map(OfensivaServico.Linha::id).toList());
         var calculo = CalculoDosEmblemas.calcular(capitulos.stream().map(CapituloLido::capitulo).toList(),
@@ -441,10 +441,11 @@ public class ConquistasServico {
             return List.of();
         }
 
-        record LinhaLida(int id, int moduloId, boolean questao, Instant criada, boolean conta) {}
+        record LinhaLida(int id, int moduloId, boolean questao, Instant criada, boolean conta, boolean videoaula) {}
         @SuppressWarnings("unchecked")
         List<Object[]> brutas = em.createNativeQuery("""
-                SELECT i.id, s.modulo_id, i.questao_id IS NOT NULL, i.criado_em, s.conta_para_ofensiva
+                SELECT i.id, s.modulo_id, i.questao_id IS NOT NULL, i.criado_em, s.conta_para_ofensiva,
+                       i.video_id IS NOT NULL AND i.questao_id IS NULL
                   FROM items i
                   JOIN submodules s ON s.id = i.submodulo_id AND s.removido_em IS NULL
                   LEFT JOIN questions q ON q.id = i.questao_id
@@ -453,7 +454,8 @@ public class ConquistasServico {
                    AND (i.questao_id IS NULL OR q.status = 'PUBLICADO')""")
                 .setParameter("modulos", modulos.keySet()).getResultList();
         var linhas = brutas.stream().map(l -> new LinhaLida(((Number) l[0]).intValue(), ((Number) l[1]).intValue(),
-                (Boolean) l[2], OfensivaServico.instante(l[3]), (Boolean) l[4])).toList();
+                (Boolean) l[2], OfensivaServico.instante(l[3]), (Boolean) l[4], (Boolean) l[5])).toList();
+        var presenciais = ofensiva.semVideoaula(turmas);
         var restricoes = ofensiva.restricoes(linhas.stream().map(LinhaLida::id).toList());
 
         // O prazo do capítulo: o fim do último período dele na agenda das turmas do aluno.
@@ -469,8 +471,9 @@ public class ConquistasServico {
             turmasDele.retainAll(turmas);
             var visiveis = linhas.stream()
                     .filter(l -> l.moduloId() == m.id())
-                    .filter(l -> !restricoes.containsKey(l.id())
-                            || restricoes.get(l.id()).stream().anyMatch(turmasDele::contains))
+                    .filter(l -> turmasDele.stream().anyMatch(t ->
+                            (!restricoes.containsKey(l.id()) || restricoes.get(l.id()).contains(t))
+                                    && (!l.videoaula() || !presenciais.contains(t))))
                     .toList();
             var contam = visiveis.stream().filter(LinhaLida::conta).toList();
             var doCapitulo = (contam.isEmpty() ? visiveis : contam).stream()

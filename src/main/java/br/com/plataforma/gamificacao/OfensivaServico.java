@@ -137,7 +137,7 @@ public class OfensivaServico {
 
     record Evento(int turmaId, int moduloId, String modulo, Instant inicio, Instant fim) {}
 
-    record Linha(int id, int moduloId, boolean questao, Instant criadoEm) {}
+    record Linha(int id, int moduloId, boolean questao, Instant criadoEm, boolean videoaula) {}
 
     /** A ofensiva de cada aluno pedido (só os que têm matrícula). */
     Map<Integer, CalculoDaOfensiva.Resultado> calcular(Collection<Integer> alunos, Instant agora) {
@@ -154,6 +154,7 @@ public class OfensivaServico {
         var linhas = linhas(modulos);
         var restricoes = restricoes(linhas.stream().map(Linha::id).toList());
         var concluidos = concluidos(alunos, linhas);
+        var presenciais = semVideoaula(turmas);
 
         // Os períodos de cada turma, cada um com as linhas que aquela turma vê.
         var periodosDaTurma = new HashMap<Integer, List<Periodo>>();
@@ -161,6 +162,7 @@ public class OfensivaServico {
             var itens = linhas.stream()
                     .filter(l -> l.moduloId() == e.moduloId())
                     .filter(l -> !restricoes.containsKey(l.id()) || restricoes.get(l.id()).contains(e.turmaId()))
+                    .filter(l -> !l.videoaula() || !presenciais.contains(e.turmaId()))
                     .map(l -> new ItemDaMeta(l.id(), l.questao(), l.criadoEm()))
                     .toList();
             periodosDaTurma.computeIfAbsent(e.turmaId(), t -> new ArrayList<>())
@@ -211,7 +213,10 @@ public class OfensivaServico {
                 .toList();
     }
 
-    /** Os eventos da agenda que ligam um módulo vivo a uma turma que o recebe. */
+    /**
+     * Os eventos da agenda que ligam um módulo vivo a uma turma que o recebe. No cronograma, o módulo
+     * que ocupa semanas seguidas é um evento por semana e um período só: o aluno tem todas para terminar.
+     */
     List<Evento> eventos(Set<Integer> turmas) {
         @SuppressWarnings("unchecked")
         List<Object[]> linhas = em.createNativeQuery("""
@@ -220,7 +225,19 @@ public class OfensivaServico {
                   JOIN agenda_event_classes ec ON ec.evento_id = e.id
                   JOIN modules m ON m.id = e.modulo_id AND m.removido_em IS NULL
                   JOIN module_classes mc ON mc.modulo_id = e.modulo_id AND mc.turma_id = ec.turma_id
-                 WHERE e.removido_em IS NULL AND ec.turma_id IN (:turmas)""")
+                 WHERE e.removido_em IS NULL AND e.cronograma_id IS NULL AND ec.turma_id IN (:turmas)
+                UNION ALL
+                SELECT turma, modulo, nome, min(inicio), max(fim)
+                  FROM (SELECT e.cronograma_turma_id AS turma, e.modulo_id AS modulo, m.nome AS nome,
+                               e.inicio_em AS inicio, coalesce(e.fim_em, e.inicio_em) AS fim,
+                               w.semana - 7 * (row_number() OVER (PARTITION BY e.cronograma_turma_id, e.modulo_id
+                                                                  ORDER BY w.semana))::int AS bloco
+                          FROM agenda_events e
+                          JOIN schedule_weeks w ON w.id = e.cronograma_id
+                          JOIN modules m ON m.id = e.modulo_id AND m.removido_em IS NULL
+                          JOIN module_classes mc ON mc.modulo_id = e.modulo_id AND mc.turma_id = e.cronograma_turma_id
+                         WHERE e.removido_em IS NULL AND e.cronograma_turma_id IN (:turmas)) x
+                 GROUP BY turma, modulo, nome, bloco""")
                 .setParameter("turmas", turmas).getResultList();
         return linhas.stream()
                 .map(l -> new Evento(((Number) l[0]).intValue(), ((Number) l[1]).intValue(), (String) l[2],
@@ -235,7 +252,8 @@ public class OfensivaServico {
         }
         @SuppressWarnings("unchecked")
         List<Object[]> linhas = em.createNativeQuery("""
-                SELECT i.id, s.modulo_id, i.questao_id IS NOT NULL, i.criado_em
+                SELECT i.id, s.modulo_id, i.questao_id IS NOT NULL, i.criado_em,
+                       i.video_id IS NOT NULL AND i.questao_id IS NULL
                   FROM items i
                   JOIN submodules s ON s.id = i.submodulo_id AND s.removido_em IS NULL AND s.conta_para_ofensiva
                   LEFT JOIN questions q ON q.id = i.questao_id
@@ -245,8 +263,16 @@ public class OfensivaServico {
                 .setParameter("modulos", modulos).getResultList();
         return linhas.stream()
                 .map(l -> new Linha(((Number) l[0]).intValue(), ((Number) l[1]).intValue(), (Boolean) l[2],
-                        instante(l[3])))
+                        instante(l[3]), (Boolean) l[4]))
                 .toList();
+    }
+
+    /** As turmas presenciais do cronograma: a videoaula não existe para elas, nem na meta. */
+    @SuppressWarnings("unchecked")
+    Set<Integer> semVideoaula(Collection<Integer> turmas) {
+        return new HashSet<>(((List<Number>) em.createNativeQuery(
+                "SELECT turma_id FROM class_timetables WHERE NOT recebe_videoaula AND turma_id IN (:turmas)")
+                .setParameter("turmas", turmas).getResultList()).stream().map(Number::intValue).toList());
     }
 
     /** Linha → turmas que a veem; linha sem restrição não aparece aqui (é de toda turma do módulo). */

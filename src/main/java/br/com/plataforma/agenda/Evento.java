@@ -63,6 +63,14 @@ public class Evento extends Rastreavel implements Nomeavel {
     @Column(name = "criado_por_id")
     private Integer criadoPorId;
 
+    /** Veio do cronograma, para esta turma. */
+    @Column(name = "cronograma_id", updatable = false, insertable = false)
+    private Integer cronogramaId;
+
+    /** A turma saiu do cronograma nesta semana: o recálculo não mexe mais neste evento. */
+    @Column(nullable = false)
+    private boolean ajustado;
+
     @ManyToMany(fetch = FetchType.LAZY)
     @JoinTable(name = "agenda_event_classes",
             joinColumns = @JoinColumn(name = "evento_id"),
@@ -120,6 +128,18 @@ public class Evento extends Rastreavel implements Nomeavel {
 
     public Integer getSimuladoId() {
         return simuladoId;
+    }
+
+    public boolean eDoCronograma() {
+        return cronogramaId != null;
+    }
+
+    public boolean isAjustado() {
+        return ajustado;
+    }
+
+    void ajustar() {
+        ajustado = true;
     }
 
     public List<Turma> getTurmas() {

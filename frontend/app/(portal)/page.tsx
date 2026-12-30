@@ -2,7 +2,7 @@
 
 import { CartaoDoModulo } from "@/components/CartaoDoModulo";
 import { BotaoLink, Cartao, Estado, Etiqueta, LinkDeSecao, Pagina, TituloDeSecao, Vazio } from "@/components/ui";
-import { LinhaDoEvento } from "@/components/Agenda";
+import { chaveDoEvento, diaDe, LinhaDoEvento, segundaDe } from "@/components/Agenda";
 import { NovasConquistas } from "@/components/NovasConquistas";
 import { SuaOfensiva } from "@/components/SuaOfensiva";
 import { api, useDados, type ConteudoDaTurma, type EventoDaAgenda, type Ofensiva, type SimuladoResumo } from "@/lib/api";
@@ -119,11 +119,10 @@ function Curso({ conteudo }: { conteudo: ConteudoDaTurma[] }) {
   );
 }
 
-/** Os eventos da semana até hoje (a agenda não mostra o futuro), com o link para estudar. */
+/** Os eventos desta semana, com o link para estudar os que já aconteceram. */
 function EstaSemana({ agenda }: { agenda: EventoDaAgenda[] }) {
-  const hoje = new Date();
-  const segunda = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate() - ((hoje.getDay() + 6) % 7));
-  const daSemana = agenda.filter((e) => new Date(e.inicio_em) >= segunda);
+  const segunda = segundaDe(diaDe(new Date()));
+  const daSemana = agenda.filter((e) => diaDe(e.fim_em ?? e.inicio_em) >= segunda);
   if (daSemana.length === 0) return null;
   return (
     <section className="flex flex-col gap-3" aria-labelledby="titulo-semana">
@@ -133,7 +132,7 @@ function EstaSemana({ agenda }: { agenda: EventoDaAgenda[] }) {
       <Cartao>
         <ul className="divide-y divide-borda">
           {daSemana.map((e) => (
-            <LinhaDoEvento key={e.evento_id} evento={e} />
+            <LinhaDoEvento key={chaveDoEvento(e)} evento={e} />
           ))}
         </ul>
       </Cartao>

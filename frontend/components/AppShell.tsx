@@ -51,6 +51,7 @@ const DO_OPERADOR: (Destino | Grupo)[] = [
     itens: [
       { href: "/admin/biblioteca/", rotulo: "Montar o curso" },
       { href: "/admin/aulas/", rotulo: "Aulas ao vivo" },
+      { href: "/admin/cronograma/", rotulo: "Cronograma" },
       { href: "/admin/agenda/", rotulo: "Agenda" },
       { href: "/admin/materiais/", rotulo: "Materiais" },
       { href: "/admin/emblemas/", rotulo: "Emblemas" },

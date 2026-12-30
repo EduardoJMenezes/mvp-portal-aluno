@@ -41,12 +41,14 @@ public class AnaliseDaSecaoServico {
     private final ExerciciosServico exercicios;
     private final EstruturaServico estrutura;
     private final RespostaDeExercicioRepositorio respostas;
+    private final br.com.plataforma.acervo.AcessoServico acesso;
 
     @PersistenceContext
     private EntityManager em;
 
     public AnaliseDaSecaoServico(ExerciciosServico exercicios, EstruturaServico estrutura,
-            RespostaDeExercicioRepositorio respostas) {
+            RespostaDeExercicioRepositorio respostas, br.com.plataforma.acervo.AcessoServico acesso) {
+        this.acesso = acesso;
         this.exercicios = exercicios;
         this.estrutura = estrutura;
         this.respostas = respostas;
@@ -127,7 +129,7 @@ public class AnaliseDaSecaoServico {
                 acertos, questoes.size(), percentual(acertos, questoes.size()), questoes, porAssunto,
                 sobreOsAcertos(acertos, questoes.size(), porAssunto), sobreOsErros(erros), erros,
                 posicao(acertos, ids.size(), colegas),
-                paraEstudar(modulo.getId(), sub.getId(), erros));
+                paraEstudar(ident, modulo.getId(), sub.getId(), erros, agora));
     }
 
     // --- a estatística -------------------------------------------------------------
@@ -295,7 +297,8 @@ public class AnaliseDaSecaoServico {
      * sub-assunto.
      */
     @SuppressWarnings("unchecked")
-    private List<ParaEstudar> paraEstudar(Integer moduloId, Integer secaoId, List<QuestaoDaAnalise> erradas) {
+    private List<ParaEstudar> paraEstudar(Identidade ident, Integer moduloId, Integer secaoId,
+            List<QuestaoDaAnalise> erradas, Instant agora) {
         if (erradas.isEmpty()) {
             return List.of();
         }
@@ -309,6 +312,9 @@ public class AnaliseDaSecaoServico {
                  WHERE sm.modulo_id = :modulo AND i.status = 'PUBLICADO' AND i.removido_em IS NULL
                  ORDER BY sm.ordem, i.ordem""").setParameter("modulo", moduloId).getResultList();
 
+        // Só o vídeo que ele abre: a turma presencial não recebe a videoaula.
+        var alcanca = acesso.itensLiberados(ident, videos.stream().map(v -> ((Number) v[0]).intValue()).toList(), agora);
+
         var pontos = new LinkedHashMap<String, ParaEstudar>();
         for (var q : erradas) {
             var nome = ponto(q);
@@ -319,6 +325,9 @@ public class AnaliseDaSecaoServico {
             atual.questoes().add(new Ligacao(q.itemId(), secaoId, q.nome()));
             if (atual.videos().isEmpty()) {
                 for (var v : videos) {
+                    if (!alcanca.contains(((Number) v[0]).intValue())) {
+                        continue;
+                    }
                     var assunto = (String) v[3];
                     var subassunto = (String) v[4];
                     var casa = q.subassunto() != null ? q.subassunto().equals(subassunto)

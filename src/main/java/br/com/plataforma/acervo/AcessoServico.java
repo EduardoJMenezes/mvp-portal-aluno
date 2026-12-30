@@ -126,7 +126,7 @@ public class AcessoServico {
                 .setParameter("ids", ids)
                 .setParameter("turmas", turmas)
                 .getResultList().stream()
-                .filter(i -> turmas.stream().anyMatch(t -> i.visivelPara(t) && agenda.liberado(t.getId(),
+                .filter(i -> turmas.stream().anyMatch(t -> i.visivelPara(t) && agenda.recebe(t.getId(), i.eVideoaula()) && agenda.liberado(t.getId(),
                         i.getSubmodulo().getModulo() == null ? null : i.getSubmodulo().getModulo().getId(), i.getId(), agora)))
                 .toList();
     }

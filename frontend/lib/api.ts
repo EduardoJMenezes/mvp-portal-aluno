@@ -284,7 +284,8 @@ export type Funcionalidade = "CURSO" | "AULAS" | "SIMULADOS" | "MATERIAIS" | "AG
 export type TipoDeLigacao = "AULA" | "MODULO" | "AULA_AO_VIVO" | "SIMULADO";
 export type DestinoDoEvento = { tipo: TipoDeLigacao; id: number; modulo_id?: number | null; nome: string };
 export type EventoDaAgenda = {
-  evento_id: number;
+  /** Nulo na aula ao vivo e no simulado, que entram na agenda sozinhos e mudam na tela deles. */
+  evento_id: number | null;
   titulo: string;
   descricao?: string | null;
   inicio_em: string;
@@ -294,7 +295,17 @@ export type EventoDaAgenda = {
   destino?: DestinoDoEvento | null;
   /** A hora do evento já passou: o conteúdo ligado já saiu. */
   liberado: boolean;
+  origem: "AGENDA" | "CRONOGRAMA" | "AULA_AO_VIVO" | "SIMULADO";
+  /** Do cronograma, mas com horário só desta turma. */
+  ajustado: boolean;
 };
+
+/** O cronograma integrado: o horário de cada turma e um assunto por semana, que vale para todas. */
+export type HorarioDaTurma = { turma_id: number; turma: string; dia: number; inicio: string; fim: string; primeira_aula: string; ultima_aula: string; recebe_videoaula: boolean };
+export type AulaDaSemana = { turma: string; inicio_em: string; fim_em?: string | null; situacao: "NORMAL" | "AJUSTADA" | "SEM_AULA" };
+export type AssuntoDaSemana = { modulo_id?: number | null; nome: string; aulas: AulaDaSemana[] };
+export type SemanaDoCronograma = { semana: string; assuntos: AssuntoDaSemana[] };
+export type Cronograma = { horarios: HorarioDaTurma[]; semanas: SemanaDoCronograma[]; escondidos: string[]; avisos: string[] };
 export type DadosDoEvento = {
   titulo?: string;
   descricao?: string;
@@ -1250,6 +1261,14 @@ export const api = {
   criarEvento: (dados: DadosDoEvento) => pedir<EventoDaAgenda>("/admin/agenda", { method: "POST", json: dados }),
   editarEvento: (id: number, dados: DadosDoEvento) => pedir<EventoDaAgenda>(`/admin/agenda/${id}`, { method: "PATCH", json: dados }),
   removerEvento: (id: number) => pedir<{ evento_id: number; titulo: string }>(`/admin/agenda/${id}`, { method: "DELETE" }),
+  cronograma: () => pedir<Cronograma>("/admin/cronograma"),
+  definirHorario: (turma: number, dados: Omit<HorarioDaTurma, "turma_id" | "turma">) =>
+    pedir<Cronograma>(`/admin/cronograma/turmas/${turma}`, { method: "PUT", json: dados }),
+  tirarHorario: (turma: number) => pedir<Cronograma>(`/admin/cronograma/turmas/${turma}`, { method: "DELETE" }),
+  definirSemana: (semana: string, dados: { modulos: number[]; titulo?: string }) =>
+    pedir<Cronograma>(`/admin/cronograma/semanas/${semana}`, { method: "PUT", json: dados }),
+  desfazerAjuste: (turma: string, semana: string) =>
+    pedir<Cronograma>(`/admin/cronograma/turmas/${encodeURIComponent(turma)}/ajustes/${semana}`, { method: "DELETE" }),
   biblioteca: () => pedir<ModuloDaBiblioteca[]>("/admin/biblioteca"),
   bibliotecaArvore: () => pedir<Modulo[]>("/admin/biblioteca/arvore"),
   turmasDoModulo: (modulo: number, turmas: string[]) =>

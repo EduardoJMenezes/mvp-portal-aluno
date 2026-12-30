@@ -1,10 +1,11 @@
 "use client";
 
 import { useId, useState, type FormEvent } from "react";
-import { LinhaDoEvento, porMes } from "@/components/Agenda";
+import { ChevronLeft, ChevronRight } from "lucide-react";
+import { chaveDoEvento, diaCurto, diaDe, DIAS_DA_SEMANA, horaDe, passaPor, segundaDe, SemanaDaAgenda, somarDias } from "@/components/Agenda";
 import { Modal, useSaida } from "@/components/Camadas";
 import { CampoCategoria, categoriasDe } from "@/components/Categoria";
-import { Aviso, Botao, Campo, Cartao, Estado, Pagina, TituloDeSecao, Vazio, useConfirmar } from "@/components/ui";
+import { Aviso, Botao, BotaoIcone, BotaoLink, Campo, Cartao, Estado, Etiqueta, Pagina, TituloDeSecao, useConfirmar } from "@/components/ui";
 import { api, useDados, type EventoDaAgenda, type TipoDeLigacao } from "@/lib/api";
 import { paraCampoDataHora } from "@/lib/formato";
 
@@ -37,7 +38,11 @@ export default function AgendaDoProfessor() {
     };
     return { eventos, turmas: turmas.map((t) => t.nome), opcoes };
   }, [turma]);
-  const [novo, setNovo] = useState(false);
+  /** O dia do evento novo ("" sem dia escolhido), ou nulo com o formulário fechado. */
+  const [novo, setNovo] = useState<string | null>(null);
+  const hoje = diaDe(new Date());
+  const [mes, setMes] = useState(hoje.slice(0, 7));
+  const [semana, setSemana] = useState(segundaDe(hoje));
   const [editando, setEditando] = useState<number | null>(null);
   const [erro, setErro] = useState("");
   const [dialogo, confirmar] = useConfirmar();
@@ -55,26 +60,30 @@ export default function AgendaDoProfessor() {
   }
 
   async function remover(e: EventoDaAgenda) {
+    if (e.evento_id === null) return;
+    const id = e.evento_id;
     const sim = await confirmar({
       titulo: `Tirar "${e.titulo}" da agenda?`,
-      texto: e.destino
+      texto: e.origem === "CRONOGRAMA"
+        ? `${e.turmas.join(", ")} fica sem esta aula na semana. As outras turmas não mudam, e as questões do assunto abrem na hora em que a aula seria.`
+        : e.destino
         ? `Se "${e.destino.nome}" estava esperando este evento para aparecer, ele volta a aparecer normalmente para ${e.turmas.join(", ")}.`
         : "O evento some da agenda das turmas dele.",
       confirmar: "Tirar da agenda",
       perigo: true,
     });
-    if (sim) await executar(() => api.removerEvento(e.evento_id));
+    if (sim) await executar(() => api.removerEvento(id));
   }
 
   const emEdicao = editando === null ? undefined : dados.dados?.eventos.find((e) => e.evento_id === editando);
   // Com o modal aberto, o erro aparece dentro dele; o do alto da página é o de tirar um evento.
-  const noModal = novo || !!emEdicao;
+  const noModal = novo !== null || !!emEdicao;
 
   return (
     <Pagina
       titulo="Agenda"
-      legenda="Cada evento vale para as turmas marcadas nele. Ligado a uma aula ou módulo, leva o aluno até lá — e o conteúdo só aparece para aquelas turmas a partir da hora do evento."
-      acoes={<Botao variante="primario" onClick={() => setNovo(true)}>Novo evento</Botao>}
+      legenda="O ano inteiro, com as aulas do cronograma, as aulas ao vivo e os simulados. Clique num dia para ver a semana dele."
+      acoes={<><BotaoLink href="/admin/cronograma/">Cronograma</BotaoLink><Botao variante="primario" onClick={() => setNovo("")}>Novo evento</Botao></>}
     >
       {dialogo}
       {erro && !noModal && <Aviso tom="erro">{erro}</Aviso>}
@@ -88,14 +97,15 @@ export default function AgendaDoProfessor() {
         </select>
       </div>
       {/* O evento, novo ou em edição, abre num modal: a agenda atrás não sai do lugar. */}
-      {novo && dados.dados && (
+      {novo !== null && dados.dados && (
         <FormularioDoEvento
+          dia={novo}
           turmas={dados.dados.turmas}
           opcoes={dados.dados.opcoes}
           categorias={categoriasDe(dados.dados.eventos)}
           erro={erro}
           aoSalvar={(d) => executar(() => api.criarEvento(d))}
-          aoFechar={() => { setNovo(false); setErro(""); }}
+          aoFechar={() => { setNovo(null); setErro(""); }}
         />
       )}
       {emEdicao && dados.dados && (
@@ -106,47 +116,89 @@ export default function AgendaDoProfessor() {
           opcoes={dados.dados.opcoes}
           categorias={categoriasDe(dados.dados.eventos)}
           erro={erro}
-          aoSalvar={(d) => executar(() => api.editarEvento(emEdicao.evento_id, d))}
+          aoSalvar={(d) => executar(() => api.editarEvento(emEdicao.evento_id!, d))}
           aoFechar={() => { setEditando(null); setErro(""); }}
         />
       )}
       <Estado {...dados} linhas={4} forma="lista">
-        {({ eventos }) =>
-          eventos.length === 0 ? (
-            <Vazio titulo="A agenda está vazia">Crie o primeiro evento aqui, ou mande a foto do calendário ao Claude.</Vazio>
-          ) : (
-            porMes(eventos).map(([mes, doMes]) => (
-              <section key={mes} className="flex flex-col gap-2" aria-label={mes}>
-                <TituloDeSecao>{mes}</TituloDeSecao>
-                <Cartao>
-                  <ul className="divide-y divide-borda">
-                    {doMes.map((e) => (
-                        <LinhaDoEvento
-                          key={e.evento_id}
-                          evento={{ ...e, liberado: true }}
-                          acoes={
-                            <span className="flex w-full flex-wrap items-center justify-between gap-2 sm:w-auto">
-                              <span className="text-[13px] text-suave">{e.turmas.join(", ")}</span>
-                              <span className="flex gap-1.5">
-                                <Botao tamanho="mini" onClick={() => setEditando(e.evento_id)}>Editar</Botao>
-                                <Botao tamanho="mini" variante="perigo" onClick={() => remover(e)}>Tirar</Botao>
-                              </span>
-                            </span>
-                          }
-                        />
-                    ))}
-                  </ul>
-                </Cartao>
-              </section>
-            ))
-          )
-        }
+        {({ eventos }) => (
+          <>
+            <MesDaAgenda comTurma={!turma} mes={mes} semana={semana} eventos={eventos} aoTrocarMes={setMes} aoEscolher={(d) => { setSemana(segundaDe(d)); setMes(d.slice(0, 7)); }} />
+            <TituloDeSecao acao={<Botao tamanho="pequeno" onClick={() => setNovo(semana)}>Novo evento nesta semana</Botao>}>
+              Semana de {diaCurto(semana)} a {diaCurto(somarDias(semana, 6))}
+            </TituloDeSecao>
+            <SemanaDaAgenda
+              segunda={semana}
+              eventos={eventos.filter((e) => DIAS_DA_SEMANA.some((_, i) => passaPor(e, somarDias(semana, i)))).map((e) => ({ ...e, liberado: true }))}
+              acoes={(e) => (
+                <span className="flex w-full flex-wrap items-center justify-between gap-2 sm:w-auto">
+                  <span className="text-[13px] text-suave">{e.turmas.join(", ")}</span>
+                  {e.ajustado && <Etiqueta tom="atencao">Fora do horário da turma</Etiqueta>}
+                  {e.evento_id !== null && (
+                    <span className="flex gap-1.5">
+                      <Botao tamanho="mini" onClick={() => setEditando(e.evento_id)}>Editar</Botao>
+                      <Botao tamanho="mini" variante="perigo" onClick={() => remover(e)}>Tirar</Botao>
+                    </span>
+                  )}
+                </span>
+              )}
+            />
+          </>
+        )}
       </Estado>
     </Pagina>
   );
 }
 
+const MES = new Intl.DateTimeFormat("pt-BR", { timeZone: "UTC", month: "long", year: "numeric" });
+
+/** O calendário do mês. No celular, cada dia mostra só quantas coisas tem; a lista vem embaixo. */
+function MesDaAgenda({ comTurma, mes, semana, eventos, aoTrocarMes, aoEscolher }: { /** Vendo todas juntas, cada aula diz de que turma é. */ comTurma: boolean; mes: string; semana: string; eventos: EventoDaAgenda[]; aoTrocarMes: (mes: string) => void; aoEscolher: (dia: string) => void }) {
+  const hoje = diaDe(new Date());
+  const primeiro = segundaDe(`${mes}-01`);
+  const ultimo = somarDias(`${somarDias(`${mes}-01`, 31).slice(0, 7)}-01`, -1);
+  const dias: string[] = [];
+  for (let d = primeiro; d <= ultimo || dias.length % 7 !== 0; d = somarDias(d, 1)) dias.push(d);
+  const nome = MES.format(new Date(`${mes}-15T12:00:00Z`));
+  return (
+    <Cartao className="p-3 sm:p-4">
+      <div className="mb-3 flex items-center justify-between gap-2">
+        <BotaoIcone rotulo="Mês anterior" icone={ChevronLeft} onClick={() => aoTrocarMes(somarDias(`${mes}-01`, -1).slice(0, 7))} />
+        <h2 aria-live="polite" className="text-[17px] font-bold text-tinta">{nome.charAt(0).toUpperCase() + nome.slice(1)}</h2>
+        <BotaoIcone rotulo="Próximo mês" icone={ChevronRight} onClick={() => aoTrocarMes(somarDias(`${mes}-01`, 31).slice(0, 7))} />
+      </div>
+      <div className="grid grid-cols-7 gap-1">
+        {DIAS_DA_SEMANA.map((d) => (
+          <span key={d} className="pb-1 text-center text-xs font-semibold text-suave">{d.slice(0, 3)}</span>
+        ))}
+        {dias.map((d) => {
+          const doDia = eventos.filter((e) => passaPor(e, d));
+          return (
+            <button
+              key={d}
+              type="button"
+              onClick={() => aoEscolher(d)}
+              aria-label={`${diaCurto(d)}, ${doDia.length === 0 ? "nada marcado" : doDia.map((e) => e.titulo).join(", ")}`}
+              className={`flex min-h-12 min-w-0 flex-col gap-0.5 rounded-campo border p-1 text-left align-top hover:border-acento sm:min-h-24 sm:p-1.5 ${segundaDe(d) === semana ? "bg-lilas" : "bg-papel"} ${d === hoje ? "border-acento" : "border-borda"} ${d.slice(0, 7) === mes ? "" : "opacity-50"}`}
+            >
+              <span className={`text-xs tabular-nums ${d === hoje ? "font-bold text-acento" : "text-tinta-2"}`}>{Number(d.slice(8))}</span>
+              {doDia.length > 0 && <span className="self-center rounded-full bg-acento px-1.5 text-xs font-semibold text-papel sm:hidden">{doDia.length}</span>}
+              {doDia.slice(0, 3).map((e) => (
+                <span key={chaveDoEvento(e)} className="hidden w-full truncate text-xs text-tinta sm:block">
+                  <span className="tabular-nums text-suave">{horaDe(e.inicio_em)}</span> {comTurma && e.turmas.length > 0 && <b className="font-semibold">{e.turmas.length > 2 ? `${e.turmas.length} turmas` : e.turmas.join(", ")} </b>}{e.titulo}
+                </span>
+              ))}
+              {doDia.length > 3 && <span className="hidden text-xs text-suave sm:block">mais {doDia.length - 3}</span>}
+            </button>
+          );
+        })}
+      </div>
+    </Cartao>
+  );
+}
+
 function FormularioDoEvento({
+  dia,
   evento,
   turmas,
   opcoes,
@@ -155,6 +207,8 @@ function FormularioDoEvento({
   aoSalvar,
   aoFechar,
 }: {
+  /** O dia já escolhido no calendário. */
+  dia?: string;
   evento?: EventoDaAgenda;
   turmas: string[];
   opcoes: Opcoes;
@@ -165,9 +219,11 @@ function FormularioDoEvento({
   aoFechar: () => void;
 }) {
   const saida = useSaida(aoFechar);
+  // A aula do cronograma já tem turma e assunto: aqui se muda só o horário e o texto.
+  const doCronograma = evento?.origem === "CRONOGRAMA";
   const idDoFormulario = useId();
   const [titulo, setTitulo] = useState(evento?.titulo ?? "");
-  const [inicio, setInicio] = useState(paraCampoDataHora(evento?.inicio_em));
+  const [inicio, setInicio] = useState(evento ? paraCampoDataHora(evento.inicio_em) : dia ? `${dia}T09:00` : "");
   const [fim, setFim] = useState(paraCampoDataHora(evento?.fim_em));
   const [categoria, setCategoria] = useState(evento?.categoria ?? "");
   const [descricao, setDescricao] = useState(evento?.descricao ?? "");
@@ -200,7 +256,7 @@ function FormularioDoEvento({
       fechaClicandoFora={false}
       tamanho="grande"
       titulo={evento ? "Editar evento" : "Novo evento"}
-      legenda="Vale para as turmas marcadas. Ligado a uma aula ou módulo, leva o aluno até lá."
+      legenda={doCronograma ? "A mudança vale só para esta turma, nesta semana." : "Vale para as turmas marcadas. Ligado a uma aula ou módulo, leva o aluno até lá."}
       rodape={
         <div className="flex flex-wrap justify-end gap-2">
           <Botao onClick={saida.fechar} disabled={salvando}>Cancelar</Botao>
@@ -218,11 +274,14 @@ function FormularioDoEvento({
           <Campo rotulo="Começa em">
             {(id) => <input id={id} type="datetime-local" required value={inicio} onChange={(e) => setInicio(e.target.value)} className="campo" />}
           </Campo>
-          <Campo rotulo="Termina em" dica="Só para períodos, como Recesso.">
+          <Campo rotulo="Termina em" dica="Opcional. Em outro dia, vira período, como Recesso.">
             {(id) => <input id={id} type="datetime-local" value={fim} onChange={(e) => setFim(e.target.value)} className="campo" />}
           </Campo>
         </div>
-        <fieldset>
+        {evento && doCronograma && (
+          <Aviso>Esta aula vem do cronograma. Aqui muda só o horário dela em {evento.turmas[0]}; o assunto da semana se troca no cronograma.</Aviso>
+        )}
+        <fieldset hidden={doCronograma}>
           <legend className="mb-1.5 text-sm font-semibold text-tinta-2">Turmas</legend>
           <div className="flex flex-wrap gap-2">
             <Botao tamanho="pequeno" onClick={() => setEscolhidas(escolhidas.length === turmas.length ? [] : turmas)}>
@@ -244,7 +303,7 @@ function FormularioDoEvento({
             })}
           </div>
         </fieldset>
-        <div className="grid gap-3 sm:grid-cols-[1fr_2fr]">
+        <div hidden={doCronograma} className={doCronograma ? undefined : "grid gap-3 sm:grid-cols-[1fr_2fr]"}>
           <Campo rotulo="Leva a">
             {(id) => (
               <select id={id} value={tipo} onChange={(e) => { setTipo(e.target.value as TipoDeLigacao | ""); setAlvo(""); }} className="campo">

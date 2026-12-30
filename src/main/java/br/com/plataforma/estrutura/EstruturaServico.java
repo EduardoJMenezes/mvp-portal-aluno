@@ -223,6 +223,7 @@ public class EstruturaServico {
             for (var sub : ramos.de(modulo)) {
                 var lista = ramos.de(sub).stream()
                         .filter(i -> !doAluno || (i.getStatus() == Status.PUBLICADO && i.visivelPara(turma)
+                                && agenda.recebe(turma.getId(), i.eVideoaula())
                                 && agenda.liberado(turma.getId(), modulo.getId(), i.getId(), agora)))
                         // A linha só de PDF ou só de questão que perdeu o conteúdo não tem o que mostrar.
                         .filter(Item::temConteudo)

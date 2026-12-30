@@ -10,7 +10,11 @@ import br.com.plataforma.comum.Relogio;
 import br.com.plataforma.contas.ContasServico;
 import br.com.plataforma.estrutura.EstruturaServico;
 import br.com.plataforma.simulados.SimuladosServico;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -19,7 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * A agenda (decisão 0012): eventos por turma, que ligam ao conteúdo. O aluno vê os eventos das
- * turmas dele até o fim de hoje; o que vem depois não aparece. A liberação do conteúdo ligado é do
+ * turmas dele até o fim da semana atual; o que vem depois não aparece. A liberação do conteúdo ligado é do
  * {@link LiberacaoServico}.
  */
 @Service
@@ -35,7 +39,13 @@ public class AgendaServico {
 
     public record Resumo(
             Integer eventoId, String titulo, String descricao, String inicioEm, String fimEm, String categoria,
-            List<String> turmas, Destino destino, boolean liberado) {}
+            List<String> turmas, Destino destino, boolean liberado, Origem origem, boolean ajustado) {}
+
+    /**
+     * De onde o evento vem. A aula ao vivo e o simulado entram na agenda sozinhos, sem
+     * {@code eventoId}: mudam na tela deles.
+     */
+    public enum Origem { AGENDA, CRONOGRAMA, AULA_AO_VIVO, SIMULADO }
 
     /** Nulo é "não mexa", menos o fim: quem muda o início diz o fim junto (nulo = sem fim). */
     public record Dados(
@@ -47,6 +57,9 @@ public class AgendaServico {
     private final AulasServico aulas;
     private final SimuladosServico simulados;
     private final ContasServico contas;
+
+    @PersistenceContext
+    private EntityManager em;
 
     public AgendaServico(EventoRepositorio eventos, EstruturaServico estrutura, AulasServico aulas,
             SimuladosServico simulados, ContasServico contas) {
@@ -63,22 +76,67 @@ public class AgendaServico {
     @Transactional(readOnly = true)
     public List<Resumo> listar(Identidade ident, Turma turma, Instant agora) {
         ident.exigirOperador();
-        return eventos.findAllByOrderByInicioEmAscIdAsc().stream()
+        var lista = eventos.findAllByOrderByInicioEmAscIdAsc().stream()
                 .filter(e -> turma == null || e.getTurmas().stream().anyMatch(t -> t.getId().equals(turma.getId())))
                 .map(e -> resumo(e, agora))
                 .toList();
+        return comAulasEProvas(lista, turma == null ? null : List.of(turma.getId()), null, null, agora);
     }
 
-    /** Os eventos das turmas do aluno, até o fim de hoje (horário de Brasília). */
+    /** Os eventos das turmas do aluno, até o fim do domingo desta semana (horário de Brasília). */
     @Transactional(readOnly = true)
     public List<Resumo> doAluno(Identidade ident, Instant agora) {
         var turmas = contas.turmasDe(ident);
         if (turmas.isEmpty()) {
             return List.of();
         }
-        var fimDeHoje = agora.atZone(Relogio.BRASILIA).toLocalDate().plusDays(1)
+        var fimDaSemana = CronogramaServico.segundaDe(agora.atZone(Relogio.BRASILIA).toLocalDate()).plusWeeks(1)
                 .atStartOfDay(Relogio.BRASILIA).toInstant();
-        return eventos.dasTurmasAte(turmas, fimDeHoje).stream().map(e -> resumo(e, agora)).toList();
+        return comAulasEProvas(eventos.dasTurmasAte(turmas, fimDaSemana).stream().map(e -> resumo(e, agora)).toList(),
+                turmas, ident.emPrevia() ? null : ident.usuarioId(), fimDaSemana, agora);
+    }
+
+    /**
+     * Junta as aulas ao vivo e os simulados publicados que nenhum evento da lista já abre.
+     * {@code turmas} nulo é todas; {@code aluno} alcança também a aula marcada só para ele.
+     */
+    @SuppressWarnings("unchecked")
+    private List<Resumo> comAulasEProvas(List<Resumo> daAgenda, List<Integer> turmas, Integer aluno, Instant ate,
+            Instant agora) {
+        var linhas = (List<Object[]>) em.createNativeQuery("""
+                SELECT 'AULA_AO_VIVO', a.id, a.titulo, a.descricao, a.inicio_em,
+                       a.inicio_em + a.minutos * interval '1 minute', a.categoria,
+                       (SELECT string_agg(c.nome, '|' ORDER BY c.nome) FROM live_class_classes x
+                          JOIN classes c ON c.id = x.turma_id AND c.removido_em IS NULL WHERE x.aula_id = a.id)
+                  FROM live_classes a
+                 WHERE a.removido_em IS NULL AND a.status = 'PUBLICADO' AND a.inicio_em < :ate
+                   AND (:todas OR EXISTS (SELECT 1 FROM live_class_classes x WHERE x.aula_id = a.id AND x.turma_id IN (:turmas))
+                        OR EXISTS (SELECT 1 FROM live_class_students x WHERE x.aula_id = a.id AND x.usuario_id = :aluno))
+                UNION ALL
+                SELECT 'SIMULADO', s.id, s.titulo, NULL, s.abre_em, s.fecha_em, s.categoria,
+                       (SELECT string_agg(c.nome, '|' ORDER BY c.nome) FROM exam_classes x
+                          JOIN classes c ON c.id = x.turma_id AND c.removido_em IS NULL WHERE x.simulado_id = s.id)
+                  FROM exams s
+                 WHERE s.removido_em IS NULL AND s.status = 'PUBLICADO' AND s.abre_em < :ate
+                   AND (:todas OR EXISTS (SELECT 1 FROM exam_classes x WHERE x.simulado_id = s.id AND x.turma_id IN (:turmas)))""")
+                .setParameter("ate", ate == null ? Instant.parse("9999-01-01T00:00:00Z") : ate)
+                .setParameter("todas", turmas == null).setParameter("turmas", turmas == null ? List.of(-1) : turmas)
+                .setParameter("aluno", aluno == null ? -1 : aluno).getResultList();
+        var lista = new ArrayList<>(daAgenda);
+        for (var l : linhas) {
+            var tipo = TipoDeLigacao.valueOf((String) l[0]);
+            var id = ((Number) l[1]).intValue();
+            if (daAgenda.stream().anyMatch(e -> e.destino() != null && e.destino().tipo() == tipo && e.destino().id() == id)) {
+                continue;
+            }
+            var inicio = LiberacaoServico.instante(l[4]);
+            lista.add(new Resumo(null, (String) l[2], (String) l[3], Relogio.iso(inicio),
+                    l[5] == null ? null : Relogio.iso(LiberacaoServico.instante(l[5])), (String) l[6],
+                    l[7] == null ? List.of() : List.of(((String) l[7]).split("\\|")),
+                    new Destino(tipo, id, null, (String) l[2]), !agora.isBefore(inicio), Origem.valueOf(tipo.name()), false));
+        }
+        lista.sort(Comparator.comparing(e -> java.time.OffsetDateTime.parse(e.inicioEm()).toInstant()));
+        return lista;
     }
 
     @Transactional(readOnly = true)
@@ -90,9 +148,13 @@ public class AgendaServico {
     }
 
     private Resumo resumo(Evento e, Instant agora) {
-        return new Resumo(e.getId(), e.getTitulo(), e.getDescricao(), Relogio.iso(e.getInicioEm()),
+        var destino = destino(e);
+        // O evento do cronograma leva o nome que o módulo tem hoje, a não ser que o tenham mudado à mão.
+        var titulo = e.eDoCronograma() && !e.isAjustado() && destino != null ? destino.nome() : e.getTitulo();
+        return new Resumo(e.getId(), titulo, e.getDescricao(), Relogio.iso(e.getInicioEm()),
                 e.getFimEm() == null ? null : Relogio.iso(e.getFimEm()), e.getCategoria(),
-                e.getTurmas().stream().map(Turma::getNome).toList(), destino(e), !agora.isBefore(e.getInicioEm()));
+                e.getTurmas().stream().map(Turma::getNome).toList(), destino, !agora.isBefore(e.getInicioEm()),
+                e.eDoCronograma() ? Origem.CRONOGRAMA : Origem.AGENDA, e.isAjustado());
     }
 
     /** O conteúdo ligado, com o nome de hoje. Removido depois, o evento fica sem destino. */
@@ -145,6 +207,10 @@ public class AgendaServico {
     public Resumo editar(Identidade ident, String referencia, Dados d, Instant agora) {
         ident.exigirOperador();
         var e = exigir(referencia);
+        if (e.eDoCronograma()) {
+            exigirSoAjuste(e, d);
+            e.ajustar();
+        }
         aplicar(e, d);
         if (e.getTurmas().isEmpty()) {
             throw new RegraDeNegocio("Diga para que turmas o evento vale.");
@@ -153,12 +219,29 @@ public class AgendaServico {
         return resumo(eventos.save(e), agora);
     }
 
+    /** O evento do cronograma é de uma turma e de um assunto: aqui se muda só o horário e o texto. */
+    private void exigirSoAjuste(Evento e, Dados d) {
+        var mesmasTurmas = d.turmas() == null || (d.turmas().size() == 1
+                && d.turmas().getFirst().getId().equals(e.getTurmas().getFirst().getId()));
+        var l = d.ligacao();
+        var mesmoConteudo = l == null || (e.getModuloId() == null
+                ? l.tipo() == null || l.tipo() == TipoDeLigacao.NENHUMA
+                : l.tipo() == TipoDeLigacao.MODULO && e.getModuloId().equals(l.id()));
+        if (!mesmasTurmas || !mesmoConteudo) {
+            throw new RegraDeNegocio("Esta aula vem do cronograma: aqui muda só o horário dela em %s. O assunto da semana se troca no cronograma."
+                    .formatted(e.getTurmas().getFirst().getNome()));
+        }
+    }
+
     public record Removido(Integer eventoId, String titulo, boolean reversivel) {}
 
     @Transactional
     public Removido remover(Identidade ident, String referencia) {
         ident.exigirOperador();
         var e = exigir(referencia);
+        if (e.eDoCronograma()) {
+            e.ajustar();
+        }
         e.remover(ident);
         eventos.save(e);
         return new Removido(e.getId(), e.getTitulo(), true);

@@ -137,6 +137,11 @@ public class Item extends Rastreavel implements Nomeavel {
         return video != null || material != null || questao != null;
     }
 
+    /** Aula gravada: a turma presencial não a recebe. O vídeo de resolução mora na questão. */
+    public boolean eVideoaula() {
+        return video != null && questao == null;
+    }
+
     void anexarMaterial(Material material) {
         this.material = material;
     }
