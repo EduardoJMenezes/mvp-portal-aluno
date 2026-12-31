@@ -8,6 +8,7 @@ import { api, useDados, type QuestaoDaAulaNaTurma } from "@/lib/api";
 import { emBrasilia, haQuantoTempo, plural, porcento } from "@/lib/formato";
 import { LETRAS } from "@/lib/rotulos";
 import { entraNaSoma, eSoma, ITENS } from "@/lib/somatoria";
+import { eSequencia, julgamentoDo } from "@/lib/verdadeiroFalso";
 import { TextoFormatado } from "@/lib/texto";
 
 export default function PaginaDoDesempenhoDaTurma() {
@@ -138,10 +139,12 @@ function AlunoPorAluno({ turma }: { turma: number }) {
 function Questao({ questao: q }: { questao: QuestaoDaAulaNaTurma }) {
   // As letras que a questão tem não vêm na resposta: mostramos de A a D, mais a E se alguém marcou ou se ela é o gabarito.
   // Na somatória, os itens até o último que alguém marcou ou que é correto: os seguintes ninguém marcou.
+  // No verdadeiro ou falso todos julgam todos os itens: `distribuicao` traz quantos erraram cada um.
+  const vf = eSequencia(q.gabarito);
   const somatoria = eSoma(q.gabarito);
-  const eCerta = (l: string) => (somatoria ? entraNaSoma(l, q.gabarito) : l === q.gabarito);
+  const eCerta = (l: string) => (vf ? false : somatoria ? entraNaSoma(l, q.gabarito) : l === q.gabarito);
   const ultimo = ITENS.findLastIndex((i) => q.distribuicao[i] || eCerta(i));
-  const letras: string[] = somatoria ? ITENS.slice(0, Math.max(2, ultimo + 1)) : LETRAS.filter((l) => l !== "E" || q.distribuicao.E || q.gabarito === "E");
+  const letras: string[] = vf ? q.gabarito!.split("").map((_, n) => String(n + 1)) : somatoria ? ITENS.slice(0, Math.max(2, ultimo + 1)) : LETRAS.filter((l) => l !== "E" || q.distribuicao.E || q.gabarito === "E");
   const erradas = letras.filter((l) => !eCerta(l) && (q.distribuicao[l] ?? 0) > 0);
   const maisEnganou = erradas.length ? erradas.reduce((a, b) => ((q.distribuicao[b] ?? 0) > (q.distribuicao[a] ?? 0) ? b : a)) : null;
   const tom = q.percentual < 50 ? "erro" : q.percentual < 75 ? "atencao" : "sucesso";
@@ -159,22 +162,22 @@ function Questao({ questao: q }: { questao: QuestaoDaAulaNaTurma }) {
       <div className="line-clamp-2 text-[15px] text-tinta-2">
         <TextoFormatado texto={q.resumo} compacto />
       </div>
-      <ul className="flex flex-col gap-1.5" aria-label={somatoria ? "Quantos marcaram cada item" : "Quantos marcaram cada alternativa"}>
+      <ul className="flex flex-col gap-1.5" aria-label={vf ? "Quantos erraram cada item" : somatoria ? "Quantos marcaram cada item" : "Quantos marcaram cada alternativa"}>
         {letras.map((l) => {
           const n = q.distribuicao[l] ?? 0;
           const certa = eCerta(l);
           return (
-            <li key={l} className="grid grid-cols-[1.75rem_minmax(0,1fr)_auto] items-center gap-2.5 text-sm">
-              <span className={`flex size-7 items-center justify-center rounded-full text-xs font-bold ${certa ? "bg-sucesso-vivo text-white" : "border border-borda-campo/70 text-tinta-2"}`}>
-                {l}
+            <li key={l} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2.5 text-sm">
+              <span className={`flex h-7 min-w-7 items-center justify-center rounded-full text-xs font-bold ${vf ? "px-2" : ""} ${certa ? "bg-sucesso-vivo text-white" : "border border-borda-campo/70 text-tinta-2"}`}>
+                {vf ? `${l} · ${julgamentoDo(l, q.gabarito)}` : l}
                 <span className="sr-only">{certa ? " (gabarito)" : ""}</span>
               </span>
               <span aria-hidden="true" className="block h-2 overflow-hidden rounded-full bg-gelo">
                 <span className={`block h-full rounded-full ${certa ? "bg-sucesso-vivo" : l === maisEnganou ? "bg-erro-vivo" : "bg-apagado"}`} style={{ width: `${q.respostas ? (n / q.respostas) * 100 : 0}%` }} />
               </span>
               <span className="tabular-nums text-suave">
-                {n}
-                {l === maisEnganou && n > 1 && <span className="ml-1.5 font-semibold text-erro">{somatoria ? "o que mais enganou" : "a que mais enganou"}</span>}
+                {vf ? (n === 1 ? "1 errou" : `${n} erraram`) : n}
+                {l === maisEnganou && n > 1 && <span className="ml-1.5 font-semibold text-erro">{somatoria || vf ? "o que mais enganou" : "a que mais enganou"}</span>}
               </span>
             </li>
           );

@@ -14,6 +14,7 @@ import br.com.plataforma.exercicios.ExerciciosServico;
 import br.com.plataforma.exercicios.RespostaDeExercicio;
 import br.com.plataforma.questoes.Questao;
 import br.com.plataforma.questoes.Somatoria;
+import br.com.plataforma.questoes.VerdadeiroFalso;
 import br.com.plataforma.simulados.Simulado;
 import br.com.plataforma.simulados.SimuladosServico;
 import br.com.plataforma.simulados.Situacao;
@@ -416,7 +417,11 @@ public class DevolutivaServico {
         return montar(respostasDe(List.of(aluno.getId()), false, agora), null, agora);
     }
 
-    /** Uma questão da aula como a turma respondeu: {@code distribuicao} diz quantos marcaram cada letra (ou cada item, na somatória). */
+    /**
+     * Uma questão da aula como a turma respondeu: {@code distribuicao} diz quantos marcaram cada letra
+     * (ou cada item, na somatória). No verdadeiro ou falso todos julgam todos os itens, então ela diz
+     * quantos <b>erraram</b> cada um.
+     */
     public record QuestaoDaAula(
             Integer itemId, String item, String modulo, Integer questaoId, String resumo, String topico,
             String gabarito, int respostas, int acertos, double percentual, Map<String, Integer> distribuicao) {}
@@ -455,10 +460,16 @@ public class DevolutivaServico {
             var acertos = (int) doItem.stream().filter(ExerciciosServico.Resposta::correta).count();
             var q = em.find(Questao.class, l.item().questao().questaoId());
             var distribuicao = new java.util.TreeMap<String, Integer>();
-            doItem.stream().flatMap(r -> Somatoria.eNumero(r.marcada())
-                            ? Somatoria.itens(Integer.parseInt(r.marcada())).stream().map(i -> Somatoria.escrita(Somatoria.valor(i)))
-                            : java.util.stream.Stream.of(r.marcada()))
-                    .forEach(marcado -> distribuicao.merge(marcado, 1, Integer::sum));
+            if (q != null && q.isVerdadeiroFalso()) {
+                q.getAlternativas().forEach(a -> distribuicao.put(q.rotulo(a.getLetra()), 0));
+                doItem.stream().flatMap(r -> VerdadeiroFalso.diferentes(r.marcada(), q.getGabaritoVf()).stream())
+                        .forEach(errado -> distribuicao.merge(q.rotulo(errado), 1, Integer::sum));
+            } else {
+                doItem.stream().flatMap(r -> Somatoria.eNumero(r.marcada())
+                                ? Somatoria.itens(Integer.parseInt(r.marcada())).stream().map(i -> Somatoria.escrita(Somatoria.valor(i)))
+                                : java.util.stream.Stream.of(r.marcada()))
+                        .forEach(marcado -> distribuicao.merge(marcado, 1, Integer::sum));
+            }
             var e = etiquetas.get(l.item().questao().questaoId());
             questoes.add(new QuestaoDaAula(l.item().id(), l.item().nome(), l.modulo(), l.item().questao().questaoId(),
                     l.item().questao().resumo(), e == null ? null : (e.subassunto() != null ? e.subassunto() : e.assunto()),

@@ -13,6 +13,8 @@ import br.com.plataforma.questoes.Letra;
 import br.com.plataforma.questoes.Questao;
 import br.com.plataforma.questoes.QuestoesServico;
 import br.com.plataforma.questoes.Somatoria;
+import br.com.plataforma.questoes.TipoDeQuestao;
+import br.com.plataforma.questoes.VerdadeiroFalso;
 import br.com.plataforma.rascunhos.RascunhosServico;
 import br.com.plataforma.simulados.MontagemDaProva;
 import br.com.plataforma.simulados.Simulado;
@@ -697,7 +699,8 @@ public class ImportacoesServico {
      *
      * <p>{@code enunciado} e {@code resolucao} são faixas de blocos ("12-18"); {@code alternativas}
      * é uma faixa de cinco blocos, um por letra, ou uma faixa por letra. Na somatória (o gabarito é
-     * um número), um bloco por item, ou uma faixa por item ("01", "02", "04"…).
+     * um número) e no verdadeiro ou falso (é uma sequência, "FVVFF"), um bloco por item, ou uma
+     * faixa por item ("01", "02", "04"…; ou "1", "2", "3"…).
      */
     @Transactional
     public QuestaoCompletada completarQuestao(Identidade ident, Integer importacaoId, int numero,
@@ -720,7 +723,7 @@ public class ImportacoesServico {
                     "A questão %d já está no rascunho; ajuste com editar_questao.".formatted(numero));
         }
 
-        var faixas = faixasDasAlternativas(alternativas, Somatoria.eNumero(gabarito));
+        var faixas = faixasDasAlternativas(alternativas, TipoDeQuestao.doGabarito(gabarito));
         var textosDasLetras = new LinkedHashMap<String, String>();
         faixas.forEach((letra, faixa) ->
                 textosDasLetras.put(letra, blocos(importacao, faixa, Rotulos.ALTERNATIVA)));
@@ -770,7 +773,7 @@ public class ImportacoesServico {
 
     /** Uma faixa de quatro ou cinco blocos (de A a D, ou até a E), ou uma faixa por letra. */
     @SuppressWarnings("unchecked")
-    static Map<String, String> faixasDasAlternativas(Object alternativas, boolean somatoria) {
+    static Map<String, String> faixasDasAlternativas(Object alternativas, TipoDeQuestao tipo) {
         var faixas = new LinkedHashMap<String, String>();
         if (alternativas instanceof Map<?, ?> mapa) {
             mapa.forEach((letra, faixa) -> faixas.put(
@@ -778,17 +781,22 @@ public class ImportacoesServico {
             return faixas;
         }
         var indices = Faixa.interpretar(String.valueOf(alternativas)).stream().sorted().toList();
-        if (somatoria && (indices.size() < Somatoria.MINIMO_DE_ITENS || indices.size() > Letra.values().length)) {
-            throw new RegraDeNegocio("Uma faixa só de itens da somatória precisa ter de dois a sete blocos, um por item.");
+        var deItens = tipo != TipoDeQuestao.MULTIPLA_ESCOLHA;
+        if (deItens && (indices.size() < Somatoria.MINIMO_DE_ITENS || indices.size() > Letra.values().length)) {
+            throw new RegraDeNegocio("Uma faixa só de itens precisa ter de dois a sete blocos, um por item.");
         }
-        if (!somatoria && indices.size() != Questao.OBRIGATORIAS.size()
+        if (!deItens && indices.size() != Questao.OBRIGATORIAS.size()
                 && indices.size() != Letra.DE_MULTIPLA_ESCOLHA.size()) {
             throw new RegraDeNegocio(
                     "Uma faixa só de alternativas precisa ter quatro blocos (A a D) ou cinco (A a E).");
         }
         for (int n = 0; n < indices.size(); n++) {
             var letra = Letra.values()[n];
-            faixas.put(somatoria ? Somatoria.escrita(Somatoria.valor(letra)) : letra.name(), String.valueOf(indices.get(n)));
+            faixas.put(switch (tipo) {
+                case SOMATORIA -> Somatoria.escrita(Somatoria.valor(letra));
+                case VERDADEIRO_FALSO -> VerdadeiroFalso.rotulo(letra);
+                case MULTIPLA_ESCOLHA -> letra.name();
+            }, String.valueOf(indices.get(n)));
         }
         return faixas;
     }

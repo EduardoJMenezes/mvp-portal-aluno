@@ -27,7 +27,8 @@ import org.hibernate.annotations.SQLRestriction;
  * Questão do acervo: enunciado, alternativas (de A a D, ou até a E) e gabarito.
  *
  * <p>Ou de somatória: no lugar das alternativas, itens que valem 01, 02, 04…, e no lugar da letra a
- * soma dos corretos ({@link Somatoria}). Ela já nasce de um tipo ou do outro, e não muda.
+ * soma dos corretos ({@link Somatoria}). Ou de verdadeiro ou falso: itens para julgar, e a sequência
+ * como gabarito ({@link VerdadeiroFalso}). Ela já nasce de um tipo ({@link TipoDeQuestao}), e não muda.
  *
  * <p>Entra numa prova ({@code exam_questions}) ou vira linha de aula ({@code items.questao_id}),
  * onde o aluno responde e vê o gabarito na hora. A resolução — o texto e o vídeo — é da questão,
@@ -48,14 +49,18 @@ public class Questao extends Rastreavel {
     @Column(nullable = false)
     private String enunciado;
 
-    /** Nulo na somatória. */
+    /** Nulo na somatória e no verdadeiro ou falso. */
     @Enumerated(EnumType.STRING)
     @Column
     private Letra gabarito;
 
-    /** A soma dos itens corretos; nula na múltipla escolha. */
+    /** A soma dos itens corretos; só na somatória. */
     @Column(name = "gabarito_soma")
     private Integer gabaritoSoma;
+
+    /** V ou F de cada item, na ordem ("FVVFF"); só no verdadeiro ou falso. */
+    @Column(name = "gabarito_vf")
+    private String gabaritoVf;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
@@ -94,11 +99,12 @@ public class Questao extends Rastreavel {
 
     protected Questao() {}
 
-    Questao(String enunciado, Letra gabarito, Integer gabaritoSoma, Dificuldade dificuldade, String resolucaoComentada,
-            Status status, Integer rascunhoId, Integer criadoPorId) {
+    Questao(String enunciado, Letra gabarito, Integer gabaritoSoma, String gabaritoVf, Dificuldade dificuldade,
+            String resolucaoComentada, Status status, Integer rascunhoId, Integer criadoPorId) {
         this.enunciado = enunciado;
         this.gabarito = gabarito;
         this.gabaritoSoma = gabaritoSoma;
+        this.gabaritoVf = gabaritoVf;
         this.dificuldade = dificuldade;
         this.resolucaoComentada = resolucaoComentada;
         this.status = status;
@@ -114,7 +120,7 @@ public class Questao extends Rastreavel {
         return enunciado;
     }
 
-    /** A letra correta. Nula na somatória: quem escreve o gabarito para alguém usa {@link #gabaritoEscrito()}. */
+    /** A letra correta, só na múltipla escolha: quem escreve o gabarito para alguém usa {@link #gabaritoEscrito()}. */
     public Letra getGabarito() {
         return gabarito;
     }
@@ -123,18 +129,39 @@ public class Questao extends Rastreavel {
         return gabaritoSoma;
     }
 
+    public String getGabaritoVf() {
+        return gabaritoVf;
+    }
+
+    public TipoDeQuestao tipo() {
+        return gabaritoSoma != null ? TipoDeQuestao.SOMATORIA
+                : gabaritoVf != null ? TipoDeQuestao.VERDADEIRO_FALSO : TipoDeQuestao.MULTIPLA_ESCOLHA;
+    }
+
     public boolean isSomatoria() {
-        return gabaritoSoma != null;
+        return tipo() == TipoDeQuestao.SOMATORIA;
     }
 
-    /** O gabarito como se lê: "C", ou a soma "15". */
+    public boolean isVerdadeiroFalso() {
+        return tipo() == TipoDeQuestao.VERDADEIRO_FALSO;
+    }
+
+    /** O gabarito como se lê: "C", a soma "15" ou a sequência "FVVFF". */
     public String gabaritoEscrito() {
-        return isSomatoria() ? Somatoria.escrita(gabaritoSoma) : gabarito.name();
+        return switch (tipo()) {
+            case SOMATORIA -> Somatoria.escrita(gabaritoSoma);
+            case VERDADEIRO_FALSO -> gabaritoVf;
+            case MULTIPLA_ESCOLHA -> gabarito.name();
+        };
     }
 
-    /** Como a alternativa se chama nesta questão: "C", ou "04" na somatória. */
+    /** Como a alternativa se chama nesta questão: "C", "04" na somatória, "3" no verdadeiro ou falso. */
     public String rotulo(Letra letra) {
-        return isSomatoria() ? Somatoria.escrita(Somatoria.valor(letra)) : letra.name();
+        return switch (tipo()) {
+            case SOMATORIA -> Somatoria.escrita(Somatoria.valor(letra));
+            case VERDADEIRO_FALSO -> VerdadeiroFalso.rotulo(letra);
+            case MULTIPLA_ESCOLHA -> letra.name();
+        };
     }
 
     /** As alternativas (ou os itens) pelo rótulo, na ordem. */
@@ -153,26 +180,31 @@ public class Questao extends Rastreavel {
     }
 
     /**
-     * O que o professor escreveu para o erro de quem respondeu isto ("B", ou a soma "11"); nulo se
-     * não escreveu. Na somatória o erro está em cada item julgado errado: marcado sem ser correto,
-     * ou correto e deixado de fora.
+     * O que o professor escreveu para o erro de quem respondeu isto ("B", a soma "11" ou "FVVFF");
+     * nulo se não escreveu. Na somatória e no verdadeiro ou falso o erro está em cada item julgado
+     * errado: na somatória, marcado sem ser correto, ou correto e deixado de fora.
      */
     public String comentarioDaMarcada(String marcada) {
         if (marcada == null) {
             return null;
         }
-        if (!isSomatoria()) {
+        var errados = switch (tipo()) {
+            case MULTIPLA_ESCOLHA -> null;
+            case SOMATORIA -> Somatoria.itens(Integer.parseInt(marcada) ^ gabaritoSoma);
+            case VERDADEIRO_FALSO -> VerdadeiroFalso.diferentes(marcada, gabaritoVf);
+        };
+        if (errados == null) {
             return comentarios().get(Letra.valueOf(marcada));
         }
         var comentados = comentarios();
-        var texto = Somatoria.itens(Integer.parseInt(marcada) ^ gabaritoSoma).stream().filter(comentados::containsKey)
+        var texto = errados.stream().filter(comentados::containsKey)
                 .map(l -> rotulo(l) + ": " + comentados.get(l)).collect(java.util.stream.Collectors.joining(" "));
         return texto.isEmpty() ? null : texto;
     }
 
-    /** O comentário da alternativa correta. A somatória não tem uma só: vem nulo. */
+    /** O comentário da alternativa correta. Somatória e verdadeiro ou falso não têm uma só: vem nulo. */
     public String comentarioDaCorreta() {
-        return isSomatoria() ? null : comentarios().get(gabarito);
+        return gabarito == null ? null : comentarios().get(gabarito);
     }
 
     public Dificuldade getDificuldade() {
@@ -221,6 +253,9 @@ public class Questao extends Rastreavel {
             return alternativas.size() >= Somatoria.MINIMO_DE_ITENS
                     && Somatoria.itens(gabaritoSoma).stream().allMatch(this::tem);
         }
+        if (isVerdadeiroFalso()) {
+            return alternativas.size() >= VerdadeiroFalso.MINIMO_DE_ITENS && alternativas.size() == gabaritoVf.length();
+        }
         if (status == Status.PUBLICADO) {
             return alternativas.size() >= MINIMO_DEPOIS_DE_PUBLICADA && tem(gabarito);
         }
@@ -245,6 +280,10 @@ public class Questao extends Rastreavel {
 
     void mudarGabaritoSoma(int soma) {
         this.gabaritoSoma = soma;
+    }
+
+    void mudarGabaritoVf(String sequencia) {
+        this.gabaritoVf = sequencia;
     }
 
     void mudarDificuldade(Dificuldade dificuldade) {

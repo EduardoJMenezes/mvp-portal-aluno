@@ -37,13 +37,17 @@ public class RespostaDeExercicio {
     private Integer questaoId;
 
     @Enumerated(EnumType.STRING)
-    /** Nula na somatória. */
+    /** Só na múltipla escolha. */
     @Column(name = "alternativa_marcada")
     private Letra alternativaMarcada;
 
-    /** A soma dos itens que ele marcou, e por ela quais foram; nula na múltipla escolha. */
+    /** A soma dos itens que ele marcou, e por ela quais foram; só na somatória. */
     @Column(name = "soma_marcada")
     private Integer somaMarcada;
+
+    /** Como ele julgou cada item, na ordem ("FVVFF"); só no verdadeiro ou falso. */
+    @Column(name = "vf_marcado")
+    private String vfMarcado;
 
     @Column(nullable = false)
     private boolean correta;
@@ -54,12 +58,13 @@ public class RespostaDeExercicio {
     protected RespostaDeExercicio() {}
 
     RespostaDeExercicio(Integer itemId, Integer alunoId, Integer questaoId, Letra alternativaMarcada,
-            Integer somaMarcada, boolean correta, Instant respondidoEm) {
+            Integer somaMarcada, String vfMarcado, boolean correta, Instant respondidoEm) {
         this.itemId = itemId;
         this.alunoId = alunoId;
         this.questaoId = questaoId;
         this.alternativaMarcada = alternativaMarcada;
         this.somaMarcada = somaMarcada;
+        this.vfMarcado = vfMarcado;
         this.correta = correta;
         this.respondidoEm = respondidoEm;
     }
@@ -76,8 +81,11 @@ public class RespostaDeExercicio {
         return questaoId;
     }
 
-    /** O que ele respondeu, como se lê: "C", ou a soma "11". */
+    /** O que ele respondeu, como se lê: "C", a soma "11" ou a sequência "FVVFF". */
     public String marcada() {
+        if (vfMarcado != null) {
+            return vfMarcado;
+        }
         return somaMarcada != null ? Somatoria.escrita(somaMarcada) : alternativaMarcada.name();
     }
 

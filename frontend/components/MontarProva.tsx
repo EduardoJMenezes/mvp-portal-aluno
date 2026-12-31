@@ -5,11 +5,12 @@ import { useEffect, useRef, useState } from "react";
 import { BancoDeQuestoes } from "@/components/BancoDeQuestoes";
 import { Modal, OffCanvas, useSaida } from "@/components/Camadas";
 import type { VideoNoCampo } from "@/components/CampoDeVideo";
-import { CamposDaQuestao, Previa, VAZIO, alternativasPreenchidas, comentariosPreenchidos, faltaNaQuestao, type Formulario } from "@/components/FormularioDaQuestao";
+import { CamposDaQuestao, Previa, VAZIO, alternativasPreenchidas, comentariosPreenchidos, faltaNaQuestao, gabaritoDo, type Formulario } from "@/components/FormularioDaQuestao";
 import { Aviso, Botao, Etiqueta } from "@/components/ui";
 import { api, useDados, type Questao, type QuestaoDoDocx } from "@/lib/api";
 import { plural } from "@/lib/formato";
 import { eSoma } from "@/lib/somatoria";
+import { eSequencia } from "@/lib/verdadeiroFalso";
 import { TextoFormatado } from "@/lib/texto";
 
 /**
@@ -33,7 +34,7 @@ export type QuestaoNovaNaProva = {
 };
 
 /** O formulário de uma questão nova da prova: o que foi preenchido, ou o mínimo que a entrada traz. */
-const formDe = (e: QuestaoNovaNaProva): Formulario => e.form ?? { ...VAZIO, enunciado: e.enunciado, somatoria: eSoma(e.gabarito), alternativas: { ...VAZIO.alternativas, ...e.alternativas }, gabarito: e.gabarito, dificuldade: e.dificuldade };
+const formDe = (e: QuestaoNovaNaProva): Formulario => e.form ?? { ...VAZIO, enunciado: e.enunciado, somatoria: eSoma(e.gabarito), verdadeiroFalso: eSequencia(e.gabarito), alternativas: { ...VAZIO.alternativas, ...e.alternativas }, gabarito: e.gabarito, dificuldade: e.dificuldade };
 
 /**
  * O que impede a prova de virar rascunho: a primeira questão nova que ainda não fecha (a que veio
@@ -50,7 +51,7 @@ export function faltaNaProva(entradas: EntradaDaProva[]): string {
 
 /** A questão lida do .docx, como entrada nova da prova: editável como qualquer outra escrita na hora. */
 const doDocx = (q: QuestaoDoDocx, vez: number): QuestaoNovaNaProva => {
-  const form: Formulario = { ...VAZIO, enunciado: q.enunciado ?? "", somatoria: "01" in q.alternativas, alternativas: { ...VAZIO.alternativas, ...q.alternativas }, gabarito: q.gabarito ?? "", resolucao_comentada: q.resolucao_comentada ?? "" };
+  const form: Formulario = { ...VAZIO, enunciado: q.enunciado ?? "", somatoria: "01" in q.alternativas, verdadeiroFalso: "1" in q.alternativas, alternativas: { ...VAZIO.alternativas, ...q.alternativas }, gabarito: q.gabarito ?? "", resolucao_comentada: q.resolucao_comentada ?? "" };
   return { chave: `d${vez}-${q.numero ?? Math.random()}`, enunciado: form.enunciado, alternativas: alternativasPreenchidas(form), gabarito: form.gabarito, dificuldade: form.dificuldade, form, avisos: q.avisos };
 };
 
@@ -352,7 +353,7 @@ function EscreverQuestao({ inicial, posicao, destino, aoGravar, aoFechar }: { in
       chave: inicial?.chave ?? `n${Date.now()}`,
       enunciado: form.enunciado,
       alternativas: alternativasPreenchidas(form),
-      gabarito: form.gabarito,
+      gabarito: gabaritoDo(form),
       dificuldade: form.dificuldade,
       assunto: assunto?.nome,
       subassunto: assunto?.subassuntos.find((s) => String(s.id) === form.subassunto)?.nome,
@@ -411,7 +412,7 @@ function EscreverQuestao({ inicial, posicao, destino, aoGravar, aoFechar }: { in
         )}
         <div className="grid gap-5 lg:grid-cols-2">
           <div className="flex flex-col gap-4" data-foco-inicial>
-            <CamposDaQuestao form={form} setForm={setForm} assuntos={assuntos.dados ?? []} podeSerSomatoria={destino === "banco"} video={video} setVideo={setVideo} />
+            <CamposDaQuestao form={form} setForm={setForm} assuntos={assuntos.dados ?? []} podeEscolherTipo={destino === "banco"} video={video} setVideo={setVideo} />
           </div>
           <div className="lg:sticky lg:top-0 lg:self-start">
             <Previa form={form} />

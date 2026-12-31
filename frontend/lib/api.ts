@@ -216,6 +216,8 @@ export type Exercicio = {
   enunciado: string;
   /** Somatória: as alternativas são os itens ("01", "02", "04"…), e `marcada` e `gabarito`, somas ("15"). */
   somatoria: boolean;
+  /** Verdadeiro ou falso: itens pelo número ("1", "2"…), e `marcada` e `gabarito`, sequências ("FVVFF"). */
+  verdadeiro_falso: boolean;
   alternativas: Record<string, string>;
   respondida: boolean;
   marcada: string | null;

@@ -7,6 +7,7 @@ import { api, useDados, type Questao } from "@/lib/api";
 import { plural } from "@/lib/formato";
 import { DIFICULDADE } from "@/lib/rotulos";
 import { TextoFormatado } from "@/lib/texto";
+import { gabaritoParaLer } from "@/lib/verdadeiroFalso";
 
 const POR_PAGINA = 20;
 
@@ -239,7 +240,7 @@ export default function BancoDeQuestoes() {
                   <span className="font-mono text-sm text-suave">#{q.questao_id}</span>
                   {q.status === "PUBLICADO" ? <Etiqueta tom="sucesso">Publicada</Etiqueta> : <Etiqueta tom="atencao">Rascunho</Etiqueta>}
                   <Etiqueta>{DIFICULDADE[q.dificuldade] ?? q.dificuldade}</Etiqueta>
-                  {q.gabarito && <Etiqueta tom="info">Gabarito {q.gabarito}</Etiqueta>}
+                  {q.gabarito && <Etiqueta tom="info">Gabarito {gabaritoParaLer(q.gabarito)}</Etiqueta>}
                   {q.imagem_pendente && <Etiqueta tom="atencao">Imagem pendente</Etiqueta>}
                   {q.video_resolucao_id && <Etiqueta>Com vídeo</Etiqueta>}
                   {!!q.aulas?.length && <span title={q.aulas.join("; ")}><Etiqueta tom="info">Em aula</Etiqueta></span>}

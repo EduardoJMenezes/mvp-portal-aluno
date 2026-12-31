@@ -10,9 +10,9 @@ import java.util.regex.Pattern;
  */
 final class Rotulos {
 
-    /** "a)", "(b)", "**c)**" — o rótulo da alternativa; ou "(04)", o do item de somatória. */
+    /** "a)", "(b)", "**c)**" — o rótulo da alternativa; ou "(04)", o do item de somatória; ou o "( )" do verdadeiro ou falso. */
     static final Pattern ALTERNATIVA =
-            Pattern.compile("^\\s*(?:\\*{1,3})?\\s*\\\\?\\(?(?:[a-eA-E]|0[1248]|16|32|64)\\\\?\\)(?:\\*{1,3})?\\s*");
+            Pattern.compile("^\\s*(?:\\*{1,3})?\\s*\\\\?\\(?(?:[a-eA-E]|0[1248]|16|32|64|(?<=\\()(?:\\s|\\\\?_)*)\\\\?\\)(?:\\*{1,3})?\\s*");
 
     /** "12.", "12)", "Questão 12:" — a numeração da questão. */
     static final Pattern NUMERO = Pattern.compile(

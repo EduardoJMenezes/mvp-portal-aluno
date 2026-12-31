@@ -11,16 +11,18 @@ import { api, useDados, type QuestaoDetalhada } from "@/lib/api";
 import { DIFICULDADE } from "@/lib/rotulos";
 import { emOrdem, entraNaSoma, eSoma } from "@/lib/somatoria";
 import { TextoFormatado } from "@/lib/texto";
+import { eSequencia, gabaritoParaLer, julgamentoDo } from "@/lib/verdadeiroFalso";
 
-/** As alternativas (ou os itens da somatória), com o que é certo em verde e, quando há, o comentário de cada uma. */
+/** As alternativas (ou os itens da somatória e do verdadeiro ou falso, este com V ou F), com o que é certo em verde e, quando há, o comentário de cada uma. */
 export function AlternativasDaQuestao({ alternativas, gabarito, comentarios }: { alternativas: Record<string, string>; gabarito?: string | null; comentarios?: Record<string, string> }) {
   return (
     <ul className="flex flex-col gap-1.5">
       {emOrdem(alternativas).filter(([, texto]) => texto?.trim()).map(([letra]) => {
-        const certa = eSoma(gabarito) ? entraNaSoma(letra, gabarito) : gabarito === letra;
+        const julgamento = eSequencia(gabarito) ? julgamentoDo(letra, gabarito) : "";
+        const certa = julgamento ? julgamento === "V" : eSoma(gabarito) ? entraNaSoma(letra, gabarito) : gabarito === letra;
         return (
           <li key={letra} className={`flex items-start gap-3 rounded-cartao border px-3 py-2 ${certa ? "border-sucesso-borda bg-sucesso-fundo" : "border-borda bg-papel"}`}>
-            <span className={`mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full border text-xs font-semibold ${certa ? "border-sucesso bg-sucesso text-white" : "border-borda-campo text-tinta-2"}`}>{letra}</span>
+            <span className={`mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full border text-xs font-semibold ${certa ? "border-sucesso bg-sucesso text-white" : "border-borda-campo text-tinta-2"}`}>{julgamento || letra}</span>
             <div className="min-w-0 flex-1">
               <TextoFormatado texto={alternativas[letra]} compacto />
               {comentarios?.[letra] && <p className="mt-1 border-t border-borda pt-1 text-[13px] text-suave">{comentarios[letra]}</p>}
@@ -100,7 +102,7 @@ export function QuestaoParaVer({ questaoId }: { questaoId: number }) {
         {q.status !== "PUBLICADO" && <Etiqueta tom="atencao">Rascunho</Etiqueta>}
         {assunto ? <Etiqueta tom="info">{assunto.subassunto ? `${assunto.assunto} › ${assunto.subassunto}` : assunto.assunto}</Etiqueta> : <Etiqueta>Sem assunto</Etiqueta>}
         <Etiqueta>{DIFICULDADE[q.dificuldade] ?? q.dificuldade}</Etiqueta>
-        {q.gabarito && <Etiqueta tom="sucesso">Gabarito {q.gabarito}</Etiqueta>}
+        {q.gabarito && <Etiqueta tom="sucesso">Gabarito {gabaritoParaLer(q.gabarito)}</Etiqueta>}
         {q.imagem_pendente && <Etiqueta tom="atencao">Imagem pendente</Etiqueta>}
       </div>
       <TextoFormatado texto={q.enunciado} />

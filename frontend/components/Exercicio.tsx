@@ -6,7 +6,9 @@ import { anotarResposta, retorno } from "@/lib/feedback";
 import { AVISO_DA_PREVIA, useNaPrevia, useUsuario } from "@/lib/sessao";
 import { emOrdem, eSoma } from "@/lib/somatoria";
 import { TextoFormatado } from "@/lib/texto";
+import { todosJulgados } from "@/lib/verdadeiroFalso";
 import { VideoSobDemanda } from "./Player";
+import { ItensJulgados, ItensParaJulgar, JulgamentoCorrigido } from "./VerdadeiroFalso";
 import { ItensCorrigidos, ItensMarcados, ItensParaMarcar } from "./Somatoria";
 import { Aviso, Botao, Carregamento, Esqueleto, Etiqueta } from "./ui";
 
@@ -15,6 +17,7 @@ import { Aviso, Botao, Carregamento, Esqueleto, Etiqueta } from "./ui";
 // gabarito e resolução nem chegam ao navegador. Com gabarito no fim (as questões
 // da apostila), a resposta fica registrada e a correção só chega depois da última.
 // Na somatória, `marcada` e `gabarito` são somas ("11"), e quem desenha os itens é ./Somatoria.
+// No verdadeiro ou falso são sequências ("FVVFF"), e os itens são de ./VerdadeiroFalso.
 
 // A letra marcada e ainda não confirmada fica no navegador, por aluno e por questão:
 // quem marca e vai para a próxima sem confirmar encontra a marcação ao voltar.
@@ -61,7 +64,7 @@ export function Exercicio({ item, aoResponder }: { item: number; aoResponder?: (
         // Só volta a letra que a questão tem e enquanto ela não foi respondida.
         const guardada = d.respondida ? "" : lerMarcada(chave);
         if (d.respondida) guardarMarcada(chave, "");
-        if (guardada && (d.somatoria ? eSoma(guardada) : guardada in d.alternativas)) setMarcada(guardada);
+        if (guardada && (d.verdadeiro_falso ? /^[VF.]+$/.test(guardada) : d.somatoria ? eSoma(guardada) : guardada in d.alternativas)) setMarcada(guardada);
       },
       (ex) => vivo && setErro(ex instanceof Error ? ex.message : "Não foi possível abrir a questão."),
     );
@@ -75,8 +78,11 @@ export function Exercicio({ item, aoResponder }: { item: number; aoResponder?: (
     guardarMarcada(chave, letra);
   }
 
+  // No verdadeiro ou falso, só com todos os itens julgados.
+  const pronta = dados?.verdadeiro_falso ? todosJulgados(marcada, Object.keys(dados.alternativas).length) : !!marcada;
+
   async function confirmar() {
-    if (!marcada || enviando) return;
+    if (!pronta || enviando) return;
     setEnviando(true);
     setErro("");
     try {
@@ -110,7 +116,7 @@ export function Exercicio({ item, aoResponder }: { item: number; aoResponder?: (
   return (
     <section aria-label={dados.nome} className="min-w-0 rounded-cartao border border-borda bg-papel p-5 sm:p-7">
       <div className="mb-3 flex flex-wrap items-center gap-2">
-        <p className="text-xs font-semibold uppercase tracking-wide text-suave">{dados.somatoria ? "Questão de somatória" : "Questão"}</p>
+        <p className="text-xs font-semibold uppercase tracking-wide text-suave">{dados.somatoria ? "Questão de somatória" : dados.verdadeiro_falso ? "Verdadeiro ou falso" : "Questão"}</p>
         {dados.respondida && corrigida && (dados.correta ? <Etiqueta tom="sucesso">Você acertou</Etiqueta> : <Etiqueta tom="erro">Você errou</Etiqueta>)}
         {corrigida && !dados.respondida && <Etiqueta tom="info">Prévia do professor</Etiqueta>}
         {guardada && <Etiqueta tom="info">Resposta registrada</Etiqueta>}
@@ -118,7 +124,9 @@ export function Exercicio({ item, aoResponder }: { item: number; aoResponder?: (
 
       <TextoFormatado texto={dados.enunciado} />
 
-      {corrigida && dados.somatoria ? (
+      {corrigida && dados.verdadeiro_falso ? (
+        <JulgamentoCorrigido alternativas={dados.alternativas} gabarito={dados.gabarito ?? ""} marcada={dados.marcada} comentarios={dados.comentarios} />
+      ) : corrigida && dados.somatoria ? (
         <ItensCorrigidos alternativas={dados.alternativas} gabarito={dados.gabarito ?? ""} marcada={dados.marcada} comentarios={dados.comentarios} />
       ) : corrigida ? (
         <ul className="mt-5 flex flex-col gap-2">
@@ -172,7 +180,9 @@ export function Exercicio({ item, aoResponder }: { item: number; aoResponder?: (
         </ul>
       ) : guardada ? (
         <>
-          {dados.somatoria ? (
+          {dados.verdadeiro_falso ? (
+            <ItensJulgados alternativas={dados.alternativas} sequencia={dados.marcada ?? ""} />
+          ) : dados.somatoria ? (
             <ItensMarcados alternativas={dados.alternativas} soma={dados.marcada ?? ""} />
           ) : (
           <ul className="mt-5 flex flex-col gap-2">
@@ -205,7 +215,9 @@ export function Exercicio({ item, aoResponder }: { item: number; aoResponder?: (
         </>
       ) : (
         <>
-          {dados.somatoria ? (
+          {dados.verdadeiro_falso ? (
+            <ItensParaJulgar nome={`exercicio-${dados.item_id}`} alternativas={dados.alternativas} sequencia={marcada} aoMudar={marcar} ocupado={enviando} />
+          ) : dados.somatoria ? (
             <ItensParaMarcar nome={dados.nome} alternativas={dados.alternativas} soma={marcada} aoMudar={marcar} ocupado={enviando} />
           ) : (
           <fieldset className="mt-5 flex flex-col gap-2.5" disabled={enviando}>
@@ -236,7 +248,7 @@ export function Exercicio({ item, aoResponder }: { item: number; aoResponder?: (
           </fieldset>
           )}
           <div className="mt-5 flex flex-wrap items-center gap-3 border-t border-borda pt-4">
-            <Botao variante="primario" disabled={!marcada || previa} ocupado={enviando} onClick={() => confirmar()}>
+            <Botao variante="primario" disabled={!pronta || previa} ocupado={enviando} onClick={() => confirmar()}>
               {enviando ? "Enviando…" : "Confirmar resposta"}
             </Botao>
             <p className="text-[13px] text-suave">

@@ -13,6 +13,7 @@ import br.com.plataforma.estrutura.SubModulo;
 import br.com.plataforma.questoes.Letra;
 import br.com.plataforma.questoes.Questao;
 import br.com.plataforma.questoes.Somatoria;
+import br.com.plataforma.questoes.VerdadeiroFalso;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.HashSet;
@@ -62,7 +63,7 @@ public class ExerciciosServico {
      */
     public record Exercicio(
             Integer itemId, String nome, Integer questaoId, String enunciado,
-            boolean somatoria, Map<String, String> alternativas, boolean respondida, String marcada, Boolean correta,
+            boolean somatoria, boolean verdadeiroFalso, Map<String, String> alternativas, boolean respondida, String marcada, Boolean correta,
             String respondidoEm, String gabarito, String resolucaoComentada,
             AcessoServico.VideoDescrito resolucao, Map<String, String> comentarios,
             boolean gabaritoNoFim, Integer faltam) {}
@@ -89,9 +90,24 @@ public class ExerciciosServico {
         var item = exigirLinha(ident, itemId, agora);
         var questao = item.getQuestao();
 
-        var soma = questao.isSomatoria() ? somaMarcada(questao, alternativa) : null;
-        var letra = questao.isSomatoria() ? null : letraMarcada(questao, alternativa);
-        var correta = questao.isSomatoria() ? soma.equals(questao.getGabaritoSoma()) : letra == questao.getGabarito();
+        Letra letra = null;
+        Integer soma = null;
+        String sequencia = null;
+        boolean correta;
+        switch (questao.tipo()) {
+            case SOMATORIA -> {
+                soma = somaMarcada(questao, alternativa);
+                correta = soma.equals(questao.getGabaritoSoma());
+            }
+            case VERDADEIRO_FALSO -> {
+                sequencia = sequenciaMarcada(questao, alternativa);
+                correta = sequencia.equals(questao.getGabaritoVf());
+            }
+            default -> {
+                letra = letraMarcada(questao, alternativa);
+                correta = letra == questao.getGabarito();
+            }
+        }
         if (respostas.findByItemIdAndAlunoId(itemId, ident.usuarioId()).isPresent()) {
             throw jaRespondida();
         }
@@ -99,7 +115,7 @@ public class ExerciciosServico {
         RespostaDeExercicio resposta;
         try {
             resposta = respostas.saveAndFlush(new RespostaDeExercicio(itemId, ident.usuarioId(),
-                    questao.getId(), letra, soma, correta, agora));
+                    questao.getId(), letra, soma, sequencia, correta, agora));
         } catch (DataIntegrityViolationException doisCliques) {
             // O unique do banco é quem garante a regra quando dois pedidos chegam juntos.
             throw jaRespondida();
@@ -131,6 +147,16 @@ public class ExerciciosServico {
                     .formatted(Somatoria.escrita(maxima)));
         }
         return soma;
+    }
+
+    /** V ou F para cada item, na ordem. Item em branco não é falso: sem julgar todos, não há resposta. */
+    private static String sequenciaMarcada(Questao questao, String texto) {
+        var sequencia = VerdadeiroFalso.escrita(texto);
+        var itens = questao.getAlternativas().size();
+        if (!VerdadeiroFalso.eSequencia(sequencia) || sequencia.length() != itens) {
+            throw new RegraDeNegocio("Julgue todos os itens: a resposta é um V ou F para cada um dos %d.".formatted(itens));
+        }
+        return sequencia;
     }
 
     // --- o gabarito no fim -------------------------------------------------------
@@ -237,7 +263,7 @@ public class ExerciciosServico {
     private static Exercicio montar(Item item, RespostaDeExercicio resposta, boolean revelar, Integer faltam) {
         var q = item.getQuestao();
         return new Exercicio(item.getId(), item.getNome(), q.getId(), q.getEnunciado(),
-                q.isSomatoria(), q.alternativasPorRotulo(),
+                q.isSomatoria(), q.isVerdadeiroFalso(), q.alternativasPorRotulo(),
                 resposta != null,
                 resposta == null ? null : resposta.marcada(),
                 resposta == null || !revelar ? null : resposta.isCorreta(),

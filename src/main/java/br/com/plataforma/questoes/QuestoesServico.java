@@ -66,10 +66,11 @@ public class QuestoesServico {
      * Lá o aluno vê o gabarito ao responder — quem monta uma prova com ela precisa saber.
      *
      * <p>Na {@code somatoria}, as alternativas vêm pelo valor do item ("01", "02", "04"…) e o
-     * gabarito é a soma ("15").
+     * gabarito é a soma ("15"). No {@code verdadeiroFalso}, pelo número do item ("1", "2"…), e o
+     * gabarito é a sequência ("FVVFF").
      */
     public record QuestaoDescrita(
-            Integer questaoId, String enunciado, boolean somatoria, Map<String, String> alternativas,
+            Integer questaoId, String enunciado, boolean somatoria, boolean verdadeiroFalso, Map<String, String> alternativas,
             Dificuldade dificuldade, Status status, List<Etiqueta> assuntos,
             List<Etiqueta> classificacao, boolean imagemPendente, Integer videoResolucaoId,
             String gabarito, List<String> aulas) {}
@@ -81,7 +82,7 @@ public class QuestoesServico {
     public record SimuladoDaQuestao(Integer simuladoId, String titulo, Situacao situacao) {}
 
     public record QuestaoDetalhada(
-            Integer questaoId, String enunciado, boolean somatoria, Map<String, String> alternativas,
+            Integer questaoId, String enunciado, boolean somatoria, boolean verdadeiroFalso, Map<String, String> alternativas,
             Dificuldade dificuldade, Status status, List<Etiqueta> assuntos,
             List<Etiqueta> classificacao, boolean imagemPendente, Integer videoResolucaoId,
             String gabarito, String resolucaoComentada, List<FiguraNaQuestao> figuras,
@@ -98,7 +99,7 @@ public class QuestoesServico {
 
     private QuestaoDescrita descrever(Questao q, boolean incluirGabarito, Map<Integer, List<String>> aulas) {
         return new QuestaoDescrita(
-                q.getId(), q.getEnunciado(), q.isSomatoria(), q.alternativasPorRotulo(), q.getDificuldade(), q.getStatus(),
+                q.getId(), q.getEnunciado(), q.isSomatoria(), q.isVerdadeiroFalso(), q.alternativasPorRotulo(), q.getDificuldade(), q.getStatus(),
                 q.getVideo() == null ? List.of() : taxonomia.etiquetasDoVideo(q.getVideo()),
                 etiquetasDa(q), q.isImagemPendente(),
                 q.getVideo() == null ? null : q.getVideo().getId(),
@@ -114,7 +115,7 @@ public class QuestoesServico {
         var base = descrever(q, true);
 
         return new QuestaoDetalhada(
-                base.questaoId(), base.enunciado(), base.somatoria(), base.alternativas(), base.dificuldade(),
+                base.questaoId(), base.enunciado(), base.somatoria(), base.verdadeiroFalso(), base.alternativas(), base.dificuldade(),
                 base.status(), base.assuntos(), base.classificacao(), base.imagemPendente(),
                 base.videoResolucaoId(), base.gabarito(), q.getResolucaoComentada(),
                 figuras.daQuestao(q).stream()
@@ -304,10 +305,10 @@ public class QuestoesServico {
 
         if (nova.gabarito() != null) {
             exigirMesmoTipo(q, nova.gabarito());
-            if (q.isSomatoria()) {
-                q.mudarGabaritoSoma(soma(nova.gabarito()));
-            } else {
-                q.mudarGabarito(letra(nova.gabarito()));
+            switch (q.tipo()) {
+                case SOMATORIA -> q.mudarGabaritoSoma(soma(nova.gabarito()));
+                case VERDADEIRO_FALSO -> q.mudarGabaritoVf(VerdadeiroFalso.escrita(nova.gabarito()));
+                case MULTIPLA_ESCOLHA -> q.mudarGabarito(letra(nova.gabarito()));
             }
         }
 
@@ -315,22 +316,28 @@ public class QuestoesServico {
             // Parcial: o que não veio fica como está.
             var juntas = new LinkedHashMap<Letra, String>();
             q.getAlternativas().forEach(a -> juntas.put(a.getLetra(), a.getTexto()));
-            nova.alternativas().forEach((k, v) -> juntas.put(chave(k, q.isSomatoria()), v == null ? "" : v.strip()));
-            q.ajustarAlternativas(q.isSomatoria() ? exigirItens(juntas) : publicada ? exigirAoMenosDuas(juntas) : exigirAlternativas(juntas));
+            nova.alternativas().forEach((k, v) -> juntas.put(chave(k, q.tipo()), v == null ? "" : v.strip()));
+            var quantos = q.getAlternativas().size();
+            var ajustadas = q.tipo() != TipoDeQuestao.MULTIPLA_ESCOLHA ? exigirItens(juntas, q.tipo()) : publicada ? exigirAoMenosDuas(juntas) : exigirAlternativas(juntas);
+            if (q.isVerdadeiroFalso() && ajustadas.size() != quantos && respondida(q)) {
+                throw new RegraDeNegocio("Esta questão já tem resposta de aluno, e cada uma julga %d itens: o texto e o "
+                        .formatted(quantos) + "gabarito podem mudar, a quantidade de itens não. Se falta ou sobra item, crie outra questão.");
+            }
+            q.ajustarAlternativas(ajustadas);
         }
         if (nova.gabarito() != null || nova.alternativas() != null) {
             var letras = q.getAlternativas().stream().map(Alternativa::getLetra).toList();
-            if (q.isSomatoria()) {
-                exigirSomaDosItens(q.getGabaritoSoma(), letras);
-            } else {
-                exigirGabaritoEntreAsAlternativas(q.getGabarito(), letras);
+            switch (q.tipo()) {
+                case SOMATORIA -> exigirSomaDosItens(q.getGabaritoSoma(), letras);
+                case VERDADEIRO_FALSO -> exigirUmJulgamentoPorItem(q.getGabaritoVf(), letras.size());
+                case MULTIPLA_ESCOLHA -> exigirGabaritoEntreAsAlternativas(q.getGabarito(), letras);
             }
         }
 
         // O comentário é como a resolução: o aluno só o lê depois de responder, então muda mesmo
         // com a prova aberta.
         if (nova.comentarios() != null) {
-            q.comentarAlternativas(comentarios(nova.comentarios(), q.isSomatoria()));
+            q.comentarAlternativas(comentarios(nova.comentarios(), q.tipo()));
         }
 
         if (nova.dificuldade() != null) {
@@ -407,8 +414,9 @@ public class QuestoesServico {
         if (!antes.get("Enunciado").equals(depois.get("Enunciado"))) {
             mudou.add("enunciado alterado");
         }
-        var nome = q.isSomatoria() ? "item" : "alternativa";
-        var genero = q.isSomatoria() ? "o" : "a";
+        var deItens = q.tipo() != TipoDeQuestao.MULTIPLA_ESCOLHA;
+        var nome = deItens ? "item" : "alternativa";
+        var genero = deItens ? "o" : "a";
         for (var letra : Letra.values()) {
             var rotulo = q.rotulo(letra);
             var era = antes.get(rotulo);
@@ -427,6 +435,10 @@ public class QuestoesServico {
             recalculadas = em.createNativeQuery("UPDATE item_answers SET correta = (soma_marcada = :g)"
                             + " WHERE questao_id = :q AND correta <> (soma_marcada = :g)")
                     .setParameter("g", q.getGabaritoSoma()).setParameter("q", q.getId()).executeUpdate();
+        } else if (trocouGabarito && q.isVerdadeiroFalso()) {
+            recalculadas = em.createNativeQuery("UPDATE item_answers SET correta = (vf_marcado = :g)"
+                            + " WHERE questao_id = :q AND correta <> (vf_marcado = :g)")
+                    .setParameter("g", q.getGabaritoVf()).setParameter("q", q.getId()).executeUpdate();
         } else if (trocouGabarito) {
             for (var tabela : List.of("exam_answers", "item_answers")) {
                 recalculadas += em.createNativeQuery(
@@ -499,17 +511,29 @@ public class QuestoesServico {
             throw new RegraDeNegocio("Enunciado vazio.");
         }
 
-        // O gabarito diz o tipo: "15" é a soma de uma somatória, "C" é a letra da múltipla escolha.
-        var somatoria = Somatoria.eNumero(dados.gabarito());
+        var tipo = TipoDeQuestao.doGabarito(dados.gabarito());
         var letras = new LinkedHashMap<Letra, String>();
         (dados.alternativas() == null ? Map.<String, String>of() : dados.alternativas())
-                .forEach((k, v) -> letras.put(chave(k, somatoria), v == null ? "" : v.strip()));
-        if (somatoria) {
-            exigirItens(letras);
-            exigirSomaDosItens(soma(dados.gabarito()), letras.keySet());
-        } else {
-            exigirAlternativas(letras);
-            exigirGabaritoEntreAsAlternativas(letra(dados.gabarito()), letras.keySet());
+                .forEach((k, v) -> letras.put(chave(k, tipo), v == null ? "" : v.strip()));
+        Letra letraCerta = null;
+        Integer somaCerta = null;
+        String sequencia = null;
+        switch (tipo) {
+            case SOMATORIA -> {
+                exigirItens(letras, tipo);
+                somaCerta = soma(dados.gabarito());
+                exigirSomaDosItens(somaCerta, letras.keySet());
+            }
+            case VERDADEIRO_FALSO -> {
+                exigirItens(letras, tipo);
+                sequencia = VerdadeiroFalso.escrita(dados.gabarito());
+                exigirUmJulgamentoPorItem(sequencia, letras.size());
+            }
+            case MULTIPLA_ESCOLHA -> {
+                exigirAlternativas(letras);
+                letraCerta = letra(dados.gabarito());
+                exigirGabaritoEntreAsAlternativas(letraCerta, letras.keySet());
+            }
         }
 
         var escolhida = dados.resolucao() != null ? dados.resolucao() : resolucaoDaPasta;
@@ -521,15 +545,14 @@ public class QuestoesServico {
         textos.add(comentada);
         var marcada = textos.stream().anyMatch(x -> x.contains("figura:pendente"));
 
-        var questao = new Questao(enunciado, somatoria ? null : letra(dados.gabarito()),
-                somatoria ? soma(dados.gabarito()) : null,
+        var questao = new Questao(enunciado, letraCerta, somaCerta, sequencia,
                 dificuldade(dados.dificuldade()), comentada.isEmpty() ? null : comentada,
                 Status.RASCUNHO, rascunhoId, ident.usuarioId());
         questao.marcarImagemPendente(Boolean.TRUE.equals(dados.imagemPendente()) || marcada);
         questao.mudarVideo(video);
         questao.ajustarAlternativas(letras);
         if (dados.comentarios() != null) {
-            questao.comentarAlternativas(comentarios(dados.comentarios(), somatoria));
+            questao.comentarAlternativas(comentarios(dados.comentarios(), tipo));
         }
         questao.tocar(ident);
         var salva = questoes.save(questao);
@@ -992,17 +1015,27 @@ public class QuestoesServico {
         var procurada = String.valueOf(texto).strip().toUpperCase(Locale.ROOT);
         return Letra.DE_MULTIPLA_ESCOLHA.stream().filter(l -> l.name().equals(procurada)).findFirst()
                 .orElseThrow(() -> new RegraDeNegocio(
-                        "Gabarito '%s' inválido. Use uma letra de A a E, ou a soma se a questão for de somatória."
+                        ("Gabarito '%s' inválido. Use uma letra de A a E, a soma se a questão for de somatória, ou a "
+                                + "sequência se for de verdadeiro ou falso ('FVVFF').")
                                 .formatted(texto)));
     }
 
-    /** A alternativa que o rótulo diz: "C" na múltipla escolha, "04" na somatória. */
-    private static Letra chave(String rotulo, boolean somatoria) {
-        return somatoria
-                ? Somatoria.item(rotulo).orElseThrow(() -> new RegraDeNegocio(
-                        ("Item '%s' inválido. O gabarito é um número, então a questão é de somatória: "
-                                + "os itens são 01, 02, 04, 08, 16, 32 e 64.").formatted(rotulo)))
-                : letra(rotulo);
+    /** A alternativa que o rótulo diz: "C" na múltipla escolha, "04" na somatória, "3" no verdadeiro ou falso. */
+    private static Letra chave(String rotulo, TipoDeQuestao tipo) {
+        return switch (tipo) {
+            case SOMATORIA -> Somatoria.item(rotulo).orElseThrow(() -> new RegraDeNegocio(
+                    ("Item '%s' inválido. O gabarito é um número, então a questão é de somatória: "
+                            + "os itens são 01, 02, 04, 08, 16, 32 e 64.").formatted(rotulo)));
+            case VERDADEIRO_FALSO -> VerdadeiroFalso.item(rotulo).orElseThrow(() -> new RegraDeNegocio(
+                    ("Item '%s' inválido. O gabarito é uma sequência de V e F, então a questão é de verdadeiro "
+                            + "ou falso: os itens são 1, 2, 3… até 7.").formatted(rotulo)));
+            case MULTIPLA_ESCOLHA -> letra(rotulo);
+        };
+    }
+
+    private boolean respondida(Questao q) {
+        return em.createQuery("select count(r) from RespostaDeExercicio r where r.questaoId = :questao", Long.class)
+                .setParameter("questao", q.getId()).getSingleResult() > 0;
     }
 
     private static int soma(String texto) {
@@ -1015,30 +1048,38 @@ public class QuestoesServico {
 
     /** Trocar o tipo mudaria o sentido do que o aluno já marcou; a questão certa é outra. */
     private static void exigirMesmoTipo(Questao q, String gabarito) {
-        if (Somatoria.eNumero(gabarito) != q.isSomatoria()) {
-            throw new RegraDeNegocio((q.isSomatoria()
-                    ? "Esta questão é de somatória: o gabarito é a soma dos itens corretos, não '%s'."
-                    : "Esta questão é de múltipla escolha: o gabarito é uma letra, não '%s'. "
-                            + "Para virar somatória, crie outra questão.").formatted(gabarito));
+        if (TipoDeQuestao.doGabarito(gabarito) != q.tipo()) {
+            throw new RegraDeNegocio((switch (q.tipo()) {
+                case SOMATORIA -> "Esta questão é de somatória: o gabarito é a soma dos itens corretos, não '%s'.";
+                case VERDADEIRO_FALSO -> "Esta questão é de verdadeiro ou falso: o gabarito é a sequência dos itens "
+                        + "('FVVFF'), não '%s'.";
+                case MULTIPLA_ESCOLHA -> "Esta questão é de múltipla escolha: o gabarito é uma letra, não '%s'. "
+                        + "Para mudar o tipo, crie outra questão.";
+            }).formatted(gabarito));
         }
     }
 
     /**
-     * Os itens da somatória são seguidos, a partir do 01, e nenhum fica em branco: a soma só tem
-     * sentido assim. Os do fim que vierem vazios são itens que a questão não tem.
+     * Os itens da somatória e do verdadeiro ou falso são seguidos, a partir do primeiro, e nenhum
+     * fica em branco: a soma e a sequência só têm sentido assim. Os do fim que vierem vazios são
+     * itens que a questão não tem.
      */
-    static Map<Letra, String> exigirItens(Map<Letra, String> itens) {
+    static Map<Letra, String> exigirItens(Map<Letra, String> itens, TipoDeQuestao tipo) {
+        var somatoria = tipo == TipoDeQuestao.SOMATORIA;
         for (int n = Letra.values().length - 1; n >= 0 && itens.getOrDefault(Letra.values()[n], "").isBlank(); n--) {
             itens.remove(Letra.values()[n]);
         }
         if (itens.size() < Somatoria.MINIMO_DE_ITENS) {
-            throw new RegraDeNegocio("A somatória precisa de pelo menos dois itens (01 e 02).");
+            throw new RegraDeNegocio(somatoria ? "A somatória precisa de pelo menos dois itens (01 e 02)."
+                    : "O verdadeiro ou falso precisa de pelo menos dois itens (1 e 2).");
         }
         var ultimo = itens.keySet().stream().max(java.util.Comparator.naturalOrder()).orElseThrow();
         for (var letra : Letra.values()) {
             if (letra.compareTo(ultimo) <= 0 && itens.getOrDefault(letra, "").isBlank()) {
-                throw new RegraDeNegocio("Falta o item %s da somatória: os itens são seguidos, a partir do 01."
-                        .formatted(Somatoria.escrita(Somatoria.valor(letra))));
+                throw new RegraDeNegocio(somatoria
+                        ? "Falta o item %s da somatória: os itens são seguidos, a partir do 01."
+                                .formatted(Somatoria.escrita(Somatoria.valor(letra)))
+                        : "Falta o item %s: os itens são seguidos, a partir do 1.".formatted(VerdadeiroFalso.rotulo(letra)));
             }
         }
         return itens;
@@ -1049,6 +1090,13 @@ public class QuestoesServico {
         if (soma > maxima) {
             throw new RegraDeNegocio("O gabarito é %s, mas os itens da questão somam no máximo %s."
                     .formatted(Somatoria.escrita(soma), Somatoria.escrita(maxima)));
+        }
+    }
+
+    static void exigirUmJulgamentoPorItem(String sequencia, int itens) {
+        if (sequencia.length() != itens) {
+            throw new RegraDeNegocio("O gabarito %s julga %d itens, mas a questão tem %d: é um V ou F para cada um."
+                    .formatted(sequencia, sequencia.length(), itens));
         }
     }
 
@@ -1084,7 +1132,7 @@ public class QuestoesServico {
     /** O comentário não é enunciado: é um texto breve, para o aluno ler logo depois de errar. */
     static final int TAMANHO_DO_COMENTARIO = 1000;
 
-    private static Map<Letra, String> comentarios(Map<String, String> crus, boolean somatoria) {
+    private static Map<Letra, String> comentarios(Map<String, String> crus, TipoDeQuestao tipo) {
         var saida = new LinkedHashMap<Letra, String>();
         crus.forEach((k, v) -> {
             var texto = v == null ? "" : v.strip();
@@ -1092,7 +1140,7 @@ public class QuestoesServico {
                 throw new RegraDeNegocio("O comentário da alternativa %s tem %d caracteres; o limite é %d."
                         .formatted(k, texto.length(), TAMANHO_DO_COMENTARIO));
             }
-            saida.put(chave(k, somatoria), texto);
+            saida.put(chave(k, tipo), texto);
         });
         return saida;
     }

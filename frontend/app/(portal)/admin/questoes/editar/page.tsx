@@ -3,12 +3,13 @@
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState, type FormEvent } from "react";
 import type { VideoNoCampo } from "@/components/CampoDeVideo";
-import { CamposDaQuestao, Previa, VAZIO, alternativasPreenchidas, comentariosPreenchidos, faltaNaQuestao, rotulosDo, type Formulario } from "@/components/FormularioDaQuestao";
+import { CamposDaQuestao, Previa, VAZIO, alternativasPreenchidas, comentariosPreenchidos, faltaNaQuestao, gabaritoDo, rotulosDo, type Formulario } from "@/components/FormularioDaQuestao";
 import { proximoNome } from "@/components/curso/AdicionarQuestao";
 import { Aviso, Botao, BotaoLink, Campo, Cartao, Carregando, LinkNoTexto, Pagina, Revelar, TituloDeSecao, useConfirmar } from "@/components/ui";
 import { api, useDados, type Assunto, type QuestaoDetalhada } from "@/lib/api";
 import { plural } from "@/lib/formato";
 import { emOrdem, eSoma } from "@/lib/somatoria";
+import { eSequencia, gabaritoParaLer } from "@/lib/verdadeiroFalso";
 
 export default function PaginaDoEditor() {
   return (
@@ -24,6 +25,7 @@ function doDetalhe(q: QuestaoDetalhada, assuntos: Assunto[]): Formulario {
   return {
     enunciado: q.enunciado,
     somatoria: eSoma(q.gabarito),
+    verdadeiroFalso: eSequencia(q.gabarito),
     alternativas: { ...VAZIO.alternativas, ...q.alternativas },
     comentarios: { ...VAZIO.comentarios, ...(q.comentarios ?? {}) },
     gabarito: q.gabarito ?? "",
@@ -101,15 +103,17 @@ function Editor() {
     // Mexer no que o aluno lê, numa questão que já tem resposta, pede um "tem certeza".
     const respostas = questao.dados?.respostas ?? 0;
     const rotulos = rotulosDo(form);
+    const gabarito = gabaritoDo(form);
+    const deItens = form.somatoria || form.verdadeiroFalso;
     const removidas = rotulos.filter((l) => original.alternativas[l]?.trim() && !form.alternativas[l]?.trim());
-    const mexeNoQueOAlunoLe = form.enunciado !== original.enunciado || form.gabarito !== original.gabarito || rotulos.some((l) => (form.alternativas[l] ?? "") !== (original.alternativas[l] ?? ""));
+    const mexeNoQueOAlunoLe = form.enunciado !== original.enunciado || gabarito !== original.gabarito || rotulos.some((l) => (form.alternativas[l] ?? "") !== (original.alternativas[l] ?? ""));
     if (id && respostas > 0 && mexeNoQueOAlunoLe) {
       const sim = await confirmar({
         titulo: "Corrigir uma questão já respondida?",
         texto:
           `${plural(respostas, "resposta já foi dada", "respostas já foram dadas")} a esta questão.` +
-          (form.gabarito !== original.gabarito ? ` O acerto de cada uma é refeito com o gabarito ${form.gabarito}.` : "") +
-          (removidas.length && !form.somatoria ? ` Quem marcou a ${removidas.join(" ou a ")} fica sem resposta nela.` : "") +
+          (gabarito !== original.gabarito ? ` O acerto de cada uma é refeito com o gabarito ${gabaritoParaLer(gabarito)}.` : "") +
+          (removidas.length && !deItens ? ` Quem marcou a ${removidas.join(" ou a ")} fica sem resposta nela.` : "") +
           " O aluno não é avisado.",
         confirmar: "Salvar correção",
       });
@@ -121,7 +125,7 @@ function Editor() {
         const nova = {
           enunciado: form.enunciado,
           alternativas: alternativasPreenchidas(form),
-          gabarito: form.gabarito,
+          gabarito,
           dificuldade: form.dificuldade,
           assunto: nomeDoAssunto || undefined,
           subassunto: nomeDoSubassunto || undefined,
@@ -152,8 +156,8 @@ function Editor() {
       const mudancas: Record<string, unknown> = {};
       if (form.enunciado !== original.enunciado) mudancas.enunciado = form.enunciado;
       // A E apagada vai vazia de propósito: é assim que o backend a tira da questão.
-      if (rotulos.some((l) => (form.alternativas[l] ?? "") !== (original.alternativas[l] ?? ""))) mudancas.alternativas = form.somatoria ? alternativasPreenchidas(form, original) : form.alternativas;
-      if (form.gabarito !== original.gabarito) mudancas.gabarito = form.gabarito;
+      if (rotulos.some((l) => (form.alternativas[l] ?? "") !== (original.alternativas[l] ?? ""))) mudancas.alternativas = deItens ? alternativasPreenchidas(form, original) : form.alternativas;
+      if (gabarito !== original.gabarito) mudancas.gabarito = gabarito;
       if (form.dificuldade !== original.dificuldade) mudancas.dificuldade = form.dificuldade;
       if (form.imagem_pendente !== original.imagem_pendente) mudancas.imagem_pendente = form.imagem_pendente;
       if (form.assunto !== original.assunto || form.subassunto !== original.subassunto) {
@@ -286,7 +290,7 @@ function Editor() {
               </Campo>
             </Cartao>
           )}
-          <CamposDaQuestao form={form} setForm={setForm} assuntos={assuntos.dados ?? []} publicada={publicada} podeSerSomatoria={!id} video={video} setVideo={setVideo} enunciadoRef={enunciado} />
+          <CamposDaQuestao form={form} setForm={setForm} assuntos={assuntos.dados ?? []} publicada={publicada} podeEscolherTipo={!id} video={video} setVideo={setVideo} enunciadoRef={enunciado} />
 
           {erro && <Aviso tom="erro">{erro}</Aviso>}
           {aviso && <Aviso tom="sucesso">{aviso}</Aviso>}

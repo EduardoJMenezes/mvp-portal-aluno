@@ -60,6 +60,10 @@ public class MontagemDaProva {
                     throw new RegraDeNegocio("a questão é de somatória, e somatória por enquanto só existe nas "
                             + "questões do curso, não em simulado.");
                 }
+                if (questao.isVerdadeiroFalso()) {
+                    throw new RegraDeNegocio("a questão é de verdadeiro ou falso, e esse tipo por enquanto só existe "
+                            + "nas questões do curso, não em simulado.");
+                }
                 for (var ja : prova) {
                     if (ja.getId().equals(questao.getId())) {
                         throw new RegraDeNegocio(

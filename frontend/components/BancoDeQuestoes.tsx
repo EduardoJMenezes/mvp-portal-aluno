@@ -13,6 +13,7 @@ import { api, useDados, type Assunto, type Questao, type QuestaoDetalhada } from
 import { plural } from "@/lib/formato";
 import { DIFICULDADE } from "@/lib/rotulos";
 import { TextoFormatado } from "@/lib/texto";
+import { gabaritoParaLer } from "@/lib/verdadeiroFalso";
 
 const POR_PAGINA = 20;
 /** Quanto a busca espera depois da última tecla. */
@@ -260,7 +261,7 @@ export function BancoDeQuestoes({
                       </div>
                       <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-suave">
                         <span className="font-semibold tabular-nums text-tinta-2">#{q.questao_id}</span>
-                        <span>{[etiqueta, DIFICULDADE[q.dificuldade] ?? q.dificuldade, q.gabarito && `gabarito ${q.gabarito}`].filter(Boolean).join(", ")}</span>
+                        <span>{[etiqueta, DIFICULDADE[q.dificuldade] ?? q.dificuldade, q.gabarito && `gabarito ${gabaritoParaLer(q.gabarito)}`].filter(Boolean).join(", ")}</span>
                         {comFigura && (
                           <span className="inline-flex items-center gap-1" title="O enunciado tem figura">
                             <Figura aria-hidden="true" className="size-3.5" />
