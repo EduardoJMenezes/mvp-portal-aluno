@@ -1,20 +1,24 @@
 "use client";
 
-import { Flame, Lock, Sparkles, Star } from "lucide-react";
+import { Ban, Flame, Lock, Sparkles, Star } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Avatar } from "@/components/Avatar";
 import { Medalha, MOLDURA } from "@/components/Emblema";
 import { Abas, Aviso, Botao, BotaoLink, Cartao, Estado, Etiqueta, Pagina, Progresso, TituloDeSecao, Vazio } from "@/components/ui";
 import { api, useDados, type Conquistas, type Emblema, type PecaDoGuardaRoupa } from "@/lib/api";
 import {
+  BATONS,
   CABELOS,
   CORES_DA_CAMISETA,
   CORES_DO_CABELO,
+  CORES_DOS_OLHOS,
   escreverPeca,
   lerPeca,
   PELES,
+  ROSTO,
   type Edicao,
   type Lugar,
+  type ParteDoRosto,
   type Visual,
 } from "@/lib/avatar";
 import { dataCurta, plural } from "@/lib/formato";
@@ -109,10 +113,11 @@ function Proximos({ conquistas }: { conquistas: Conquistas }) {
 
 // --- guarda-roupa --------------------------------------------------------------------------------
 
-type Aba = "APARENCIA" | Lugar | "VITRINE";
+type Aba = "APARENCIA" | "FEICOES" | Lugar | "VITRINE";
 
 const ABAS: { valor: Aba; rotulo: string }[] = [
   { valor: "APARENCIA", rotulo: "Aparência" },
+  { valor: "FEICOES", rotulo: "Rosto" },
   { valor: "ROUPA", rotulo: "Roupa" },
   { valor: "ROSTO", rotulo: "Óculos" },
   { valor: "CABECA", rotulo: "Cabeça" },
@@ -198,6 +203,7 @@ function GuardaRoupa({ conquistas, aoSalvar, previa }: { conquistas: Conquistas;
       <div className="flex min-w-0 flex-col gap-4">
         <Abas abas={ABAS} atual={aba} aoTrocar={setAba} />
         {aba === "APARENCIA" && <Aparencia visual={visual} trocar={trocar} />}
+        {aba === "FEICOES" && <Feicoes visual={visual} trocar={trocar} />}
         {(aba === "ROUPA" || aba === "ROSTO" || aba === "CABECA" || aba === "MESA") && (
           <Pecas lugar={aba} visual={visual} pecas={conquistas.guarda_roupa.filter((p) => p.lugar === aba)} trocar={trocar} />
         )}
@@ -249,6 +255,60 @@ function Aparencia({ visual, trocar }: { visual: Visual; trocar: (p: Partial<Vis
         ))}
       </Grupo>
     </div>
+  );
+}
+
+/** As partes do rosto. `vazio`: o rótulo de ficar sem; sem ele, a primeira opção é a padrão. */
+const PARTES: { campo: ParteDoRosto; titulo: string; vazio?: string }[] = [
+  { campo: "olhos", titulo: "Olhos" },
+  { campo: "sobrancelha", titulo: "Sobrancelha" },
+  { campo: "boca", titulo: "Boca" },
+  { campo: "barba", titulo: "Barba", vazio: "Sem barba" },
+  { campo: "brinco", titulo: "Brinco", vazio: "Sem brinco" },
+  { campo: "marca", titulo: "Detalhe", vazio: "Nenhum" },
+];
+
+function Feicoes({ visual, trocar }: { visual: Visual; trocar: (p: Partial<Visual>) => void }) {
+  // Óculos e chapéu saem da amostra, para não tapar o que se escolhe.
+  const limpo: Visual = { ...visual, rosto: null, cabeca: null };
+  return (
+    <div className="flex flex-col gap-4">
+      {PARTES.map(({ campo, titulo, vazio }) => {
+        const opcoes: [string | null, string][] = Object.entries(ROSTO[campo]);
+        const atual = visual[campo] || (vazio ? null : opcoes[0][0]);
+        return (
+          <div key={campo} className="flex flex-col gap-4">
+            <Grupo titulo={titulo}>
+              {(vazio ? [[null, vazio] as [null, string], ...opcoes] : opcoes).map(([id, rotulo]) => (
+                <Azulejo key={id ?? "vazio"} escolhido={atual === id} onClick={() => trocar({ [campo]: id })} rotulo={`${titulo}: ${rotulo}`}>
+                  <Avatar visual={{ ...limpo, [campo]: id }} escala={2} soRosto className="rounded-md" />
+                  {rotulo}
+                </Azulejo>
+              ))}
+            </Grupo>
+            {campo === "olhos" && <Cores titulo="Cor dos olhos" cores={CORES_DOS_OLHOS} atual={visual.cor_olhos || "castanho"} aoEscolher={(id) => trocar({ cor_olhos: id })} />}
+            {campo === "boca" && <Cores titulo="Batom" cores={BATONS} vazio="Sem batom" atual={visual.batom || null} aoEscolher={(id) => trocar({ batom: id })} />}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function Cores({ titulo, cores, atual, vazio, aoEscolher }: { titulo: string; cores: Record<string, string>; atual: string | null; vazio?: string; aoEscolher: (id: string | null) => void }) {
+  return (
+    <Grupo titulo={titulo}>
+      {vazio && (
+        <Azulejo escolhido={atual === null} onClick={() => aoEscolher(null)} rotulo={vazio}>
+          <Ban className="size-7 text-apagado" aria-hidden="true" />
+        </Azulejo>
+      )}
+      {Object.entries(cores).map(([id, cor]) => (
+        <Azulejo key={id} escolhido={atual === id} onClick={() => aoEscolher(id)} rotulo={`${titulo}: ${id}`}>
+          <span className="size-7 rounded-full border border-borda" style={{ background: cor }} />
+        </Azulejo>
+      ))}
+    </Grupo>
   );
 }
 

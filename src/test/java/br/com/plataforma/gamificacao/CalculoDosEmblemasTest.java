@@ -122,7 +122,23 @@ class CalculoDosEmblemasTest {
     // --- guarda-roupa --------------------------------------------------------------------------
 
     private static GuardaRoupa.Visual vestido(String roupa, String cabeca) {
-        return new GuardaRoupa.Visual("p2", "cacheado", "preto", "verde", roupa, null, cabeca, "livro");
+        return new GuardaRoupa.Visual("p2", "cacheado", "preto", "verde", roupa, null, cabeca, "livro",
+                null, null, null, null, null, null, null, null);
+    }
+
+    private static GuardaRoupa.Visual comRosto(String olhos, String batom, String barba) {
+        return new GuardaRoupa.Visual("p2", "longo", "preto", "verde", "camiseta", null, null, "livro",
+                olhos, "verde", "fina", "cheia", batom, barba, "sardas", "argola");
+    }
+
+    @Test
+    void oRostoELivreDesdeOPrimeiroDiaESoAceitaOQueExiste() {
+        GuardaRoupa.validar(comRosto("cilios", "rosa", null), 0, 0);
+        GuardaRoupa.validar(comRosto("serenos", null, "cheia"), 0, 0);
+        assertThatThrownBy(() -> GuardaRoupa.validar(comRosto("laser", null, null), 0, 0))
+                .isInstanceOf(RegraDeNegocio.class).hasMessageContaining("olhos").hasMessageContaining("cilios");
+        assertThatThrownBy(() -> GuardaRoupa.validar(comRosto(null, "", null), 0, 0))
+                .isInstanceOf(RegraDeNegocio.class).hasMessageContaining("batom");
     }
 
     @Test

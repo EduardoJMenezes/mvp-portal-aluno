@@ -84,7 +84,8 @@ class ConquistasTest extends BaseDoPortal {
 
         var comVitrine = """
                 {"visual": {"pele": "p4", "cabelo": "black", "cor_cabelo": "preto", "cor_camiseta": "verde",
-                            "roupa": "camiseta", "mesa": "livro"}, "vitrine": ["CAP-%d"]}""".formatted(modulo);
+                            "roupa": "camiseta", "mesa": "livro", "olhos": "cilios", "cor_olhos": "mel",
+                            "batom": "rosa"}, "vitrine": ["CAP-%d"]}""".formatted(modulo);
         put("/api/aluno/avatar", comVitrine, ALUNO)
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.detail").value(containsString("ainda não tem")));
@@ -96,12 +97,14 @@ class ConquistasTest extends BaseDoPortal {
         put("/api/aluno/avatar", comVitrine, ALUNO).andExpect(status().isOk());
         get("/api/aluno/conquistas", ALUNO)
                 .andExpect(jsonPath("$.avatar.visual.cabelo").value("black"))
+                .andExpect(jsonPath("$.avatar.visual.cor_olhos").value("mel"))
                 .andExpect(jsonPath("$.avatar.vitrine[0]").value("CAP-" + modulo));
 
         // Na sala, o avatar e a vitrine aparecem para os colegas.
         post("/api/sala/sessao", "{\"minutos\": 25, \"objetivo\": \"Revisar o K01\", \"lugar\": 1}", ALUNO);
         get("/api/sala?presente=true&atividade=AULA&modulo=" + modulo, ALUNO)
                 .andExpect(jsonPath("$.presentes[0].visual.cabelo").value("black"))
+                .andExpect(jsonPath("$.presentes[0].visual.olhos").value("cilios"))
                 .andExpect(jsonPath("$.presentes[0].vitrine[0].nivel").value("PRATA"))
                 .andExpect(jsonPath("$.presentes[0].vitrine[0].nome").value("K01 - O átomo"))
                 .andExpect(jsonPath("$.presentes[0].detalhe").value("K01"));

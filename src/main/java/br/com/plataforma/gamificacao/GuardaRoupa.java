@@ -17,7 +17,7 @@ import java.util.Set;
  *       <b>Veterano</b>, para quem já está há muito tempo estudando (12 semanas cumpridas depois
  *       de ganhar a peça), e <b>Chama</b>, para quem fez a mais: um recorde de semanas
  *       seguidas (6, ou o número da semana da peça, o que for maior).
- *   <li>Pele, cabelo e cores são livres desde o primeiro dia.
+ *   <li>Pele, cabelo, cores e o rosto (olhos, boca, barba, brinco...) são livres desde o primeiro dia.
  * </ul>
  *
  * <p>O desenho de cada peça é do portal ({@code frontend/lib/avatar.ts}); aqui ficam as regras.
@@ -82,14 +82,26 @@ public final class GuardaRoupa {
     public static final Set<String> CORES_DO_CABELO = Set.of("preto", "castanho", "ruivo", "loiro", "grisalho", "azul", "rosa", "verde");
     public static final Set<String> CORES_DA_CAMISETA = Set.of("lilas", "azul", "verde", "amarelo", "vermelho", "cinza", "preto", "rosa");
 
+    // As partes do rosto. Todas podem ficar vazias: é o rosto de quem nunca mexeu nelas.
+    public static final Set<String> OLHOS = Set.of("normal", "cilios", "gatinho", "brilhantes", "serenos", "sorrindo");
+    public static final Set<String> CORES_DOS_OLHOS = Set.of("castanho", "preto", "mel", "verde", "azul", "cinza");
+    public static final Set<String> SOBRANCELHAS = Set.of("grossa", "fina", "arqueada", "reta");
+    public static final Set<String> BOCAS = Set.of("sorriso", "discreta", "cheia", "aberta", "seria");
+    public static final Set<String> BATONS = Set.of("rosa", "vermelho", "vinho", "nude");
+    public static final Set<String> BARBAS = Set.of("rala", "bigode", "cavanhaque", "cheia");
+    public static final Set<String> MARCAS = Set.of("corada", "sardas", "pinta", "curativo");
+    public static final Set<String> BRINCOS = Set.of("ponto", "argola", "pedra");
+
     /**
-     * O avatar. Peça no formato {@code "jaleco"} ou {@code "jaleco:chama"}; {@code rosto} e
-     * {@code cabeca} podem ficar vazios.
+     * O avatar. Peça no formato {@code "jaleco"} ou {@code "jaleco:chama"}; {@code rosto} (os
+     * óculos), {@code cabeca} e tudo de {@code olhos} em diante podem ficar vazios.
      */
     public record Visual(String pele, String cabelo, String corCabelo, String corCamiseta, String roupa,
-            String rosto, String cabeca, String mesa) {
+            String rosto, String cabeca, String mesa, String olhos, String corOlhos, String sobrancelha,
+            String boca, String batom, String barba, String marca, String brinco) {
 
-        public static final Visual INICIAL = new Visual("p3", "curto", "castanho", "lilas", "camiseta", null, null, "livro");
+        public static final Visual INICIAL = new Visual("p3", "curto", "castanho", "lilas", "camiseta", null, null, "livro",
+                null, null, null, null, null, null, null, null);
 
         Map<Lugar, String> pecas() {
             var m = new java.util.EnumMap<Lugar, String>(Lugar.class);
@@ -115,6 +127,14 @@ public final class GuardaRoupa {
         exigirUm("cabelo", v.cabelo(), CABELOS);
         exigirUm("cor do cabelo", v.corCabelo(), CORES_DO_CABELO);
         exigirUm("cor da camiseta", v.corCamiseta(), CORES_DA_CAMISETA);
+        aceitarUm("olhos", v.olhos(), OLHOS);
+        aceitarUm("cor dos olhos", v.corOlhos(), CORES_DOS_OLHOS);
+        aceitarUm("sobrancelha", v.sobrancelha(), SOBRANCELHAS);
+        aceitarUm("boca", v.boca(), BOCAS);
+        aceitarUm("batom", v.batom(), BATONS);
+        aceitarUm("barba", v.barba(), BARBAS);
+        aceitarUm("marca do rosto", v.marca(), MARCAS);
+        aceitarUm("brinco", v.brinco(), BRINCOS);
         if (v.roupa() == null || v.mesa() == null) {
             throw new RegraDeNegocio("O avatar precisa de roupa e de um objeto na mesa.");
         }
@@ -134,6 +154,13 @@ public final class GuardaRoupa {
                         edicao == Edicao.PADRAO ? "" : " (edição " + edicao.name().toLowerCase() + ")"));
             }
         });
+    }
+
+    /** Como {@link #exigirUm}, mas vazio também vale. */
+    private static void aceitarUm(String campo, String valor, Set<String> validos) {
+        if (valor != null) {
+            exigirUm(campo, valor, validos);
+        }
     }
 
     private static void exigirUm(String campo, String valor, Set<String> validos) {

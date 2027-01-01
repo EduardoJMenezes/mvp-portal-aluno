@@ -10,6 +10,7 @@ from roupas import ROUPAS
 from oculos import ROSTOS
 from chapeus import CABECAS
 from objetos import MESA
+from rosto import PARTES
 
 
 # Um caractere por número pequeno. De 80 em diante, "~" e dois dígitos na base 80.
@@ -21,8 +22,9 @@ def numero(v):
 
 
 def gerar():
-    # Zero é transparente. As três rampas vêm antes das cores fixas.
-    indices = {c: i for i,c in enumerate(base.PELE + base.CABELO + base.MALHA, 1)}
+    # Zero é transparente. As rampas vêm antes das cores fixas.
+    rampas = base.PELE + base.CABELO + base.MALHA + base.IRIS + base.LABIOS
+    indices = {c: i for i,c in enumerate(rampas, 1)}
     camadas, cortes = {}, {}
 
     def gravar(nome, fn, *args):
@@ -49,6 +51,10 @@ def gerar():
     for fn in (corpo.cadeira, corpo.pernas, corpo.pescoco, corpo.cabeca,
                corpo.mesa, corpo.caderno, corpo.maos_em_pe, corpo.maos_sentado):
         gravar(fn.__name__, fn)
+
+    for campo, opcoes in PARTES.items():
+        for nome, fn in opcoes.items():
+            gravar(campo+'/'+nome, fn)
 
     for ed in base.EDICOES:
         sufixo = '' if ed == base.PADRAO else ':' + ed.lower()
@@ -81,10 +87,10 @@ def gerar():
 
         print('// Gerado por scripts/avatar/gerar.py. Edite os desenhos lá, não aqui.', file=arq)
         for nome, paleta in [('peles',base.PELES), ('cabelos',base.CORES_DO_CABELO),
-                             ('camisetas',base.CORES_DA_CAMISETA)]:
-            rampas = {k: ['#'+c for c in v.split()] for k,v in paleta.items()}
-            exportar(nome, 'Record<string, string[]>', rampas)
-        exportar('fixas', 'string[]', list(indices)[len(base.PELE+base.CABELO+base.MALHA):])
+                             ('camisetas',base.CORES_DA_CAMISETA),
+                             ('iris',base.CORES_DOS_OLHOS), ('batons',base.BATONS)]:
+            exportar(nome, 'Record<string, string[]>', {k: ['#'+c for c in v.split()] for k,v in paleta.items()})
+        exportar('fixas', 'string[]', list(indices)[len(rampas):])
         exportar('alfabeto', 'string', ''.join(ALFABETO))
         exportar('cortes', 'Record<string, number>', cortes)
         print('// Cada traço: pixels pulados, largura e índice da cor. Quem lê é o avatar.ts.', file=arq)

@@ -22,29 +22,15 @@ def cabeca():
     path(terra,43,26,44,26,45,25)
     finish()
 
-    layer('expression',border=None)
-    # Sobrancelhas
-    rows(brow,17,(35,39),(22,27,34,40),(26,29,34,35))
-    rect(terra,23,19,25)
-    rect(tan,36,19,39)
+    # Nariz e bochechas. O resto do rosto fica em rosto.py.
+    layer('nariz',border=None)
     rect(tan,23,20,28)
     rect(tan,35,20,40)
-    for x in (23,35):
-        rows(white,22,(x,x+5),(x,x+5),(x,x+5),(x+1,x+4))
-        rect(ink,x+1,21,x+4,24)
-        rect(ink,x,21,x+5)
-        rect(umber,x+1,25,x+4)
-        rect(cocoa,x+2,24,x+3,25)
-        rect(toast,x+2,25,x+3)
-        rect(mist,x,22)
-        rect(mist,x+5,22)
-        rect(white,x+2,22)
-        rect(tan,x+1,26,x+4)
-    rect(ink,22,22)
-    rect(ink,41,22)
     rect(tan,22,19)
     rect(peach,21,18)
     rect(tan,40,18)
+    for x in (24,36):
+        rect(tan,x,26,x+3)
     rect(terra,25,26)
     rect(terra,38,26)
     rect(tan,24,27)
@@ -55,12 +41,6 @@ def cabeca():
     rect(sun,40,25)
     rect(sun,30,25,31)
     path(terra,31,26,32,26,32,25)
-    rect(lip,28,29,34)
-    rect(lip,33,28,35)
-    rect(white,30,29,33)
-    rect(terra,29,30,33)
-    rect(lip,34,29)
-    rect(tan,27,28)
     finish()
 
 def pescoco():

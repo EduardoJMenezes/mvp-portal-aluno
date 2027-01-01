@@ -5,6 +5,7 @@ from pathlib import Path
 from pinceis import *
 import base as av
 import corpo
+from rosto import PARTES
 from roupas import ROUPAS
 
 MEIO = L//2 - 156   # o miolo de 312 px que o celular mostra
@@ -311,11 +312,12 @@ def rodrigo(x, y):
     tronco, mangas = ROUPAS['camiseta']
     cores = {}
     for slots, rampa in ((av.PELE, av.PELES['p3']), (av.CABELO, av.CORES_DO_CABELO['preto']),
-                         (av.MALHA, '3b3848 25222f 191624 625d78')):
+                         (av.MALHA, '3b3848 25222f 191624 625d78'),
+                         (av.IRIS, av.CORES_DOS_OLHOS['castanho'])):
         cores.update(zip(slots, ('#'+c for c in rampa.split())))
     boneco = Image.new('RGBA', (64, 96))
     for fn, *args in ((corpo.pernas,), (tronco, av.PADRAO, False), (corpo.pescoco,), (mangas, av.PADRAO, False),
-                      (corpo.maos_em_pe,), (corpo.cabeca,), (careca,)):
+                      (corpo.maos_em_pe,), (corpo.cabeca,), (PARTES['olhos']['normal'],), (careca,)):
         boneco.alpha_composite(av.desenhar(fn, *args))
     px = boneco.load()
     troca = {tuple(int(k[i:i+2], 16) for i in (1, 3, 5)): tuple(int(v[i:i+2], 16) for i in (1, 3, 5)) for k, v in cores.items()}

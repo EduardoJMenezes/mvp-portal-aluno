@@ -1,5 +1,5 @@
 // Avatar do aluno. A cabeça desce quatro linhas quando ele se senta.
-import { alfabeto, camadas, cortes, fixas, peles, cabelos, camisetas } from "./avatar-desenho";
+import { alfabeto, batons, camadas, cortes, fixas, iris, peles, cabelos, camisetas } from "./avatar-desenho";
 
 export type Lugar = "ROUPA" | "ROSTO" | "CABECA" | "MESA";
 export type Edicao = "PADRAO" | "VETERANO" | "CHAMA";
@@ -16,6 +16,19 @@ export type Visual = {
   rosto?: string | null;
   cabeca?: string | null;
   mesa: string;
+} & Partial<Record<ParteDoRosto | "cor_olhos" | "batom", string | null>>;
+
+/** O que se escolhe no rosto, livre desde o primeiro dia. Vazio: o rosto do começo. */
+export type ParteDoRosto = "olhos" | "sobrancelha" | "boca" | "barba" | "marca" | "brinco";
+
+/** Os ids são os mesmos de GuardaRoupa.java. Nas três primeiras, a opção de cima é a padrão. */
+export const ROSTO: Record<ParteDoRosto, Record<string, string>> = {
+  olhos: { normal: "Padrão", cilios: "Com cílios", gatinho: "Delineado gatinho", brilhantes: "Brilhantes", serenos: "Serenos", sorrindo: "Sorrindo" },
+  sobrancelha: { grossa: "Grossa", fina: "Fina", arqueada: "Arqueada", reta: "Reta" },
+  boca: { sorriso: "Sorriso", discreta: "Sorriso discreto", cheia: "Lábios cheios", aberta: "Risada", seria: "Séria" },
+  barba: { rala: "Por fazer", bigode: "Bigode", cavanhaque: "Cavanhaque", cheia: "Cheia" },
+  marca: { corada: "Bochecha corada", sardas: "Sardas", pinta: "Pinta", curativo: "Curativo" },
+  brinco: { ponto: "Ponto de luz", argola: "Argola", pedra: "Pedrinha" },
 };
 
 export const VISUAL_INICIAL: Visual = { pele: "p3", cabelo: "curto", cor_cabelo: "castanho", cor_camiseta: "lilas", roupa: "camiseta", rosto: null, cabeca: null, mesa: "livro" };
@@ -40,6 +53,9 @@ function amostras(rampas: Record<string, string[]>): Record<string, [string, str
 export const PELES = amostras(peles);
 export const CORES_DO_CABELO = amostras(cabelos);
 export const CORES_DA_CAMISETA = amostras(camisetas);
+/** A cor do meio é a que se vê no olho e no lábio. */
+export const CORES_DOS_OLHOS: Record<string, string> = Object.fromEntries(Object.entries(iris).map(([id, r]) => [id, r[1]]));
+export const BATONS: Record<string, string> = Object.fromEntries(Object.entries(batons).map(([id, r]) => [id, r[1]]));
 
 export function lerPeca(valor: string | null | undefined): { id: string; edicao: Edicao } | null {
   if (!valor) return null;
@@ -58,9 +74,12 @@ function rampa(tabela: Record<string, string[]>, id: string, padrao: string) {
   return Object.prototype.hasOwnProperty.call(tabela, id) ? tabela[id] : tabela[padrao];
 }
 
-function paleta(pele: string, cabelo: string, camiseta: string) {
-  return ["", ...rampa(peles, pele, "p3"), ...rampa(cabelos, cabelo, "castanho"),
-    ...rampa(camisetas, camiseta, "lilas"), ...fixas];
+function paleta(pele: string, cabelo: string, camiseta: string, olhos = "castanho", batom = "") {
+  const daPele = rampa(peles, pele, "p3");
+  // Sem batom, a boca fica com o tom da própria pele: linha, sombra e luz.
+  const labios = Object.prototype.hasOwnProperty.call(batons, batom) ? batons[batom] : [daPele[6], daPele[1], daPele[5]];
+  return ["", ...daPele, ...rampa(cabelos, cabelo, "castanho"), ...rampa(camisetas, camiseta, "lilas"),
+    ...rampa(iris, olhos, "castanho"), ...labios, ...fixas];
 }
 
 // Cada camada é lida uma vez: posição, largura e índice da cor de cada traço.
@@ -182,7 +201,13 @@ function compor(v: Visual | null, pose: Pose): Pincelada[] {
     pintar("mangas/" + roupa);
     pintar(sentado ? "maos_sentado" : "maos_em_pe");
     pintar("cabeca", dy);
+    pintar("marca/" + (v.marca ?? ""), dy);
+    pintar("sobrancelha/" + (v.sobrancelha || "grossa"), dy);
+    pintar("olhos/" + (v.olhos || "normal"), dy);
+    pintar("barba/" + (v.barba ?? ""), dy);
+    pintar("boca/" + (v.boca || "sorriso"), dy);
     pintar("frente/" + cabelo, dy, corte);
+    pintar("brinco/" + (v.brinco ?? ""), dy);
     pintar("rosto/" + chave(v.rosto), dy);
     pintar("chapeu/" + chapeu, dy);
     pintar("objeto/" + chave(v.mesa), sentado ? 0 : 27, 0, sentado ? 0 : 4);
@@ -190,7 +215,7 @@ function compor(v: Visual | null, pose: Pose): Pincelada[] {
     pintar("mesa");
   }
 
-  const cores = v ? paleta(v.pele, v.cor_cabelo, v.cor_camiseta) : paleta("p3", "castanho", "lilas");
+  const cores = v ? paleta(v.pele, v.cor_cabelo, v.cor_camiseta, v.cor_olhos ?? undefined, v.batom ?? undefined) : paleta("p3", "castanho", "lilas");
   const resultado: Pincelada[] = [];
   for (let y = 0; y < ALTURA; y++) {
     const linha = y * LARGURA;

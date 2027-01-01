@@ -22,6 +22,8 @@ def slots(inicio, n):
 PELE = peach, terra, russet, tan, sun, blush, lip, brow = slots(1, 8)
 CABELO = h1, h0, h2, h3, h4 = slots(9, 5)
 MALHA = t2, t1, t0, t3 = slots(14, 4)
+IRIS = o0, o1, o2 = slots(18, 3)
+LABIOS = b0, b1, b2 = slots(21, 3)
 
 PELES = {
     'p1': 'fde0c7 e9ad9d b66060 f7c5a7 fff5dc fa9c8c 782e40 48233a',
@@ -50,6 +52,21 @@ CORES_DA_CAMISETA = {
     'cinza':    '8a8fa3 5b5d80 323455 c6c4cd',
     'preto':    '34313f 232138 171529 605675',
     'rosa':     'ec6fae ac428a 732863 ffadba',
+}
+CORES_DOS_OLHOS = {
+    'castanho': '48233a 693139 ba6037',
+    'preto':    '211933 39345a 706d99',
+    'mel':      '7a3f1c c27a24 ffcb69',
+    'verde':    '14584a 1f9a5f 8fe388',
+    'azul':     '1c3f8f 2f7fe0 9adfff',
+    'cinza':    '4b5573 8592b5 d8e7f3',
+}
+# Sem batom, a boca usa as cores da pele.
+BATONS = {
+    'rosa':     'a83a68 ee6f9b ffb3c8',
+    'vermelho': '8f1731 d92f45 ff8a86',
+    'vinho':    '4d1230 8c2450 cc5f86',
+    'nude':     '8a4a40 c98070 f0b8a0',
 }
 
 def desenhar(funcao, *args):

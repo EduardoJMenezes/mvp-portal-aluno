@@ -59,7 +59,7 @@ Pixel art de 64 x 96, de frente, no estilo streetwear (escolhido pelo Eduardo em
 31/12/2026, entre três propostas). Três partes:
 
 * `scripts/avatar/*.py` — os desenhos, um arquivo por assunto: `corpo`, `cabelos`,
-  `roupas`, `oculos`, `chapeus`, `objetos`. Os pincéis e as paletas ficam em `base`.
+  `rosto`, `roupas`, `oculos`, `chapeus`, `objetos`. Os pincéis e as paletas ficam em `base`.
 * `frontend/lib/avatar-desenho.ts` — gerado por `python -B scripts/avatar/gerar.py`
   (Python 3.10+ com Pillow). Não edite à mão.
 * `frontend/lib/avatar.ts` — junta as camadas e troca as cores. `Avatar.tsx` pinta
@@ -70,6 +70,12 @@ portal troca pela escolha do aluno; o resto tem cor fixa. Cada peça recebe a
 edição e pode ter detalhe próprio: Veterano em azul-marinho e dourado, Chama em
 laranja com fogo. Chapéu informa a linha em que o cabelo volta a aparecer, e tem
 de servir em todo cabelo.
+
+O rosto é montado em partes (olhos, sobrancelha, boca, barba, brinco e detalhe, mais
+a cor dos olhos e o batom), todas livres desde o primeiro dia e sem separar por
+gênero: qualquer aluno usa qualquer uma. Parte vazia é o rosto padrão, e por isso o
+avatar salvo antes delas continua igual. Opção nova entra em `rosto.py`, em `ROSTO`
+(`avatar.ts`) e em `GuardaRoupa.java`, com o mesmo id.
 
 Duas poses: `sentado` (na sala, com o objeto em cima da mesa) e `em-pe` (no
 guarda-roupa, objeto no chão ao lado). A lista de membros usa só a cabeça
