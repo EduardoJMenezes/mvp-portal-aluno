@@ -19,14 +19,13 @@ export type Visual = {
 } & Partial<Record<ParteDoRosto | "cor_olhos" | "batom", string | null>>;
 
 /** O que se escolhe no rosto, livre desde o primeiro dia. Vazio: o rosto do começo. */
-export type ParteDoRosto = "olhos" | "sobrancelha" | "boca" | "barba" | "marca" | "brinco";
+export type ParteDoRosto = "olhos" | "sobrancelha" | "boca" | "marca" | "brinco";
 
 /** Os ids são os mesmos de GuardaRoupa.java. Nas três primeiras, a opção de cima é a padrão. */
 export const ROSTO: Record<ParteDoRosto, Record<string, string>> = {
   olhos: { normal: "Padrão", cilios: "Com cílios", gatinho: "Delineado gatinho", brilhantes: "Brilhantes", serenos: "Serenos", sorrindo: "Sorrindo" },
   sobrancelha: { grossa: "Grossa", fina: "Fina", arqueada: "Arqueada", reta: "Reta" },
   boca: { sorriso: "Sorriso", discreta: "Sorriso discreto", cheia: "Lábios cheios", aberta: "Risada", seria: "Séria" },
-  barba: { rala: "Por fazer", bigode: "Bigode", cavanhaque: "Cavanhaque", cheia: "Cheia" },
   marca: { corada: "Bochecha corada", sardas: "Sardas", pinta: "Pinta", curativo: "Curativo" },
   brinco: { ponto: "Ponto de luz", argola: "Argola", pedra: "Pedrinha" },
 };
@@ -204,7 +203,6 @@ function compor(v: Visual | null, pose: Pose): Pincelada[] {
     pintar("marca/" + (v.marca ?? ""), dy);
     pintar("sobrancelha/" + (v.sobrancelha || "grossa"), dy);
     pintar("olhos/" + (v.olhos || "normal"), dy);
-    pintar("barba/" + (v.barba ?? ""), dy);
     pintar("boca/" + (v.boca || "sorriso"), dy);
     pintar("frente/" + cabelo, dy, corte);
     pintar("brinco/" + (v.brinco ?? ""), dy);

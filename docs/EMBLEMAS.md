@@ -71,7 +71,7 @@ edição e pode ter detalhe próprio: Veterano em azul-marinho e dourado, Chama 
 laranja com fogo. Chapéu informa a linha em que o cabelo volta a aparecer, e tem
 de servir em todo cabelo.
 
-O rosto é montado em partes (olhos, sobrancelha, boca, barba, brinco e detalhe, mais
+O rosto é montado em partes (olhos, sobrancelha, boca, brinco e detalhe, mais
 a cor dos olhos e o batom), todas livres desde o primeiro dia e sem separar por
 gênero: qualquer aluno usa qualquer uma. Parte vazia é o rosto padrão, e por isso o
 avatar salvo antes delas continua igual. Opção nova entra em `rosto.py`, em `ROSTO`

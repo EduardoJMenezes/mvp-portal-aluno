@@ -17,7 +17,7 @@ import java.util.Set;
  *       <b>Veterano</b>, para quem já está há muito tempo estudando (12 semanas cumpridas depois
  *       de ganhar a peça), e <b>Chama</b>, para quem fez a mais: um recorde de semanas
  *       seguidas (6, ou o número da semana da peça, o que for maior).
- *   <li>Pele, cabelo, cores e o rosto (olhos, boca, barba, brinco...) são livres desde o primeiro dia.
+ *   <li>Pele, cabelo, cores e o rosto (olhos, boca, brinco...) são livres desde o primeiro dia.
  * </ul>
  *
  * <p>O desenho de cada peça é do portal ({@code frontend/lib/avatar.ts}); aqui ficam as regras.
@@ -88,7 +88,6 @@ public final class GuardaRoupa {
     public static final Set<String> SOBRANCELHAS = Set.of("grossa", "fina", "arqueada", "reta");
     public static final Set<String> BOCAS = Set.of("sorriso", "discreta", "cheia", "aberta", "seria");
     public static final Set<String> BATONS = Set.of("rosa", "vermelho", "vinho", "nude");
-    public static final Set<String> BARBAS = Set.of("rala", "bigode", "cavanhaque", "cheia");
     public static final Set<String> MARCAS = Set.of("corada", "sardas", "pinta", "curativo");
     public static final Set<String> BRINCOS = Set.of("ponto", "argola", "pedra");
 
@@ -98,10 +97,10 @@ public final class GuardaRoupa {
      */
     public record Visual(String pele, String cabelo, String corCabelo, String corCamiseta, String roupa,
             String rosto, String cabeca, String mesa, String olhos, String corOlhos, String sobrancelha,
-            String boca, String batom, String barba, String marca, String brinco) {
+            String boca, String batom, String marca, String brinco) {
 
         public static final Visual INICIAL = new Visual("p3", "curto", "castanho", "lilas", "camiseta", null, null, "livro",
-                null, null, null, null, null, null, null, null);
+                null, null, null, null, null, null, null);
 
         Map<Lugar, String> pecas() {
             var m = new java.util.EnumMap<Lugar, String>(Lugar.class);
@@ -132,7 +131,6 @@ public final class GuardaRoupa {
         aceitarUm("sobrancelha", v.sobrancelha(), SOBRANCELHAS);
         aceitarUm("boca", v.boca(), BOCAS);
         aceitarUm("batom", v.batom(), BATONS);
-        aceitarUm("barba", v.barba(), BARBAS);
         aceitarUm("marca do rosto", v.marca(), MARCAS);
         aceitarUm("brinco", v.brinco(), BRINCOS);
         if (v.roupa() == null || v.mesa() == null) {

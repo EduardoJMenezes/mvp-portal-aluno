@@ -263,7 +263,6 @@ const PARTES: { campo: ParteDoRosto; titulo: string; vazio?: string }[] = [
   { campo: "olhos", titulo: "Olhos" },
   { campo: "sobrancelha", titulo: "Sobrancelha" },
   { campo: "boca", titulo: "Boca" },
-  { campo: "barba", titulo: "Barba", vazio: "Sem barba" },
   { campo: "brinco", titulo: "Brinco", vazio: "Sem brinco" },
   { campo: "marca", titulo: "Detalhe", vazio: "Nenhum" },
 ];

@@ -118,41 +118,6 @@ SOBRANCELHAS = {'grossa': sobrancelha_grossa, 'fina': sobrancelha_fina,
                 'arqueada': sobrancelha_arqueada, 'reta': sobrancelha_reta}
 
 
-# --- barba: na cor do cabelo ---------------------------------------------------------------------
-
-def barba_cheia():
-    rows(h1, 24, (19, 20, 43, 44), (19, 21, 42, 44), (19, 22, 41, 44), (20, 25, 38, 43), (20, 43), (21, 42), (21, 42),
-         (22, 41), (23, 40), (25, 38), (27, 36))
-    rows(h0, 28, (40, 43), (39, 42), (38, 42), (36, 41), (33, 40), (29, 38), (28, 36))
-    rows(h2, 27, (21, 23), (22, 25), (23, 25), (24, 26))
-    rect(h1, 26, 27, 37)
-    rect(tan, 29, 28, 34, 30)
-
-
-def barba_cavanhaque():
-    rows(h1, 27, (28, 35), (26, 28, 35, 37), (26, 27, 36, 37), (26, 27, 36, 37), (26, 28, 35, 37), (27, 36), (28, 35), (29, 34))
-    rows(h0, 31, (36, 37), (33, 36), (31, 35), (29, 34))
-    rect(h2, 28, 27, 30)
-    rect(h2, 28, 32, 30)
-
-
-def barba_bigode():
-    rows(h1, 27, (28, 35), (26, 30, 33, 37))
-    rows(h0, 28, (34, 37), (25, 26, 37, 38))
-    rect(h2, 28, 27, 30)
-
-
-def barba_rala():
-    # Só um tom abaixo da pele, com os fios mais fechados no queixo.
-    rows(terra, 26, (20, 21, 42, 43), (20, 22, 41, 43), (21, 23, 28, 35, 40, 42), (22, 24, 39, 41), (23, 26, 37, 40),
-         (25, 38), (27, 36), (29, 34))
-    rect(terra, 28, 27, 35)
-    rows(russet, 31, (35, 38), (31, 36), (29, 34))
-
-
-BARBAS = {'rala': barba_rala, 'bigode': barba_bigode, 'cavanhaque': barba_cavanhaque, 'cheia': barba_cheia}
-
-
 # --- boca: b0 é o contorno, b1 o lábio de baixo --------------------------------------------------
 
 def boca_sorriso():
@@ -242,5 +207,5 @@ def brinco_pedra():
 BRINCOS = {'ponto': brinco_ponto, 'argola': brinco_argola, 'pedra': brinco_pedra}
 
 PARTES = {campo: {nome: _peca(fn) for nome, fn in opcoes.items()} for campo, opcoes in
-          (('olhos', OLHOS), ('sobrancelha', SOBRANCELHAS), ('barba', BARBAS), ('boca', BOCAS),
+          (('olhos', OLHOS), ('sobrancelha', SOBRANCELHAS), ('boca', BOCAS),
            ('marca', MARCAS), ('brinco', BRINCOS))}

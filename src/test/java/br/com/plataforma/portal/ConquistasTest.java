@@ -82,10 +82,11 @@ class ConquistasTest extends BaseDoPortal {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.detail").value(containsString("Jaleco")));
 
+        // A barba saiu do avatar: quem ainda a manda, ou a tem salva, segue sem ela.
         var comVitrine = """
                 {"visual": {"pele": "p4", "cabelo": "black", "cor_cabelo": "preto", "cor_camiseta": "verde",
                             "roupa": "camiseta", "mesa": "livro", "olhos": "cilios", "cor_olhos": "mel",
-                            "batom": "rosa"}, "vitrine": ["CAP-%d"]}""".formatted(modulo);
+                            "batom": "rosa", "barba": "cheia"}, "vitrine": ["CAP-%d"]}""".formatted(modulo);
         put("/api/aluno/avatar", comVitrine, ALUNO)
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.detail").value(containsString("ainda não tem")));
@@ -98,6 +99,7 @@ class ConquistasTest extends BaseDoPortal {
         get("/api/aluno/conquistas", ALUNO)
                 .andExpect(jsonPath("$.avatar.visual.cabelo").value("black"))
                 .andExpect(jsonPath("$.avatar.visual.cor_olhos").value("mel"))
+                .andExpect(jsonPath("$.avatar.visual.barba").doesNotExist())
                 .andExpect(jsonPath("$.avatar.vitrine[0]").value("CAP-" + modulo));
 
         // Na sala, o avatar e a vitrine aparecem para os colegas.
