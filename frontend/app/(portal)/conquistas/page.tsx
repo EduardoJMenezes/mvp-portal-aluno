@@ -175,7 +175,7 @@ function GuardaRoupa({ conquistas, aoSalvar, previa }: { conquistas: Conquistas;
     <Cartao className="grid gap-5 p-5 md:grid-cols-[auto_minmax(0,1fr)]">
       <div className="flex flex-col items-center gap-3">
         <div className="rounded-cartao border-2 border-[#2b2140] bg-[#e9dcff] p-3">
-          <Avatar visual={visual} escala={5} pose="em-pe" titulo="O seu avatar" />
+          <Avatar visual={visual} escala={3} pose="em-pe" titulo="O seu avatar" />
         </div>
         <p className="flex items-center gap-1.5 text-[14px] text-tinta">
           <Sparkles className="size-4 text-atencao-vivo" aria-hidden="true" />
@@ -229,7 +229,7 @@ function Aparencia({ visual, trocar }: { visual: Visual; trocar: (p: Partial<Vis
       <Grupo titulo="Cabelo">
         {Object.entries(CABELOS).map(([id, c]) => (
           <Azulejo key={id} escolhido={visual.cabelo === id} onClick={() => trocar({ cabelo: id })} rotulo={c.rotulo}>
-            <Avatar visual={{ ...visual, cabelo: id, cabeca: null }} escala={2} pose="em-pe" soCabeca />
+            <Avatar visual={{ ...visual, cabelo: id, cabeca: null }} escala={1} pose="em-pe" soCabeca />
             {c.rotulo}
           </Azulejo>
         ))}
@@ -272,7 +272,7 @@ function Pecas({ lugar, visual, pecas, trocar }: { lugar: Lugar; visual: Visual;
       <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 xl:grid-cols-5">
         {opcional && (
           <Azulejo escolhido={!atual} onClick={() => trocar({ [campo]: null })} rotulo="Nenhum">
-            <Avatar visual={{ ...visual, [campo]: null }} escala={2} pose="em-pe" />
+            <Avatar visual={{ ...visual, [campo]: null }} escala={1} pose="em-pe" />
             Nenhum
           </Azulejo>
         )}
@@ -284,7 +284,7 @@ function Pecas({ lugar, visual, pecas, trocar }: { lugar: Lugar; visual: Visual;
             onClick={() => trocar({ [campo]: p.id })}
             rotulo={p.liberada ? p.nome : `${p.nome}: libera com ${plural(p.semanas, "semana cumprida", "semanas cumpridas")}`}
           >
-            <Avatar visual={{ ...visual, [campo]: p.id }} escala={2} pose="em-pe" />
+            <Avatar visual={{ ...visual, [campo]: p.id }} escala={1} pose="em-pe" />
             <span className="leading-tight">{p.nome}</span>
             {!p.liberada && (
               <span className="flex items-center gap-1 text-[11px] text-suave">
@@ -312,7 +312,7 @@ function Pecas({ lugar, visual, pecas, trocar }: { lugar: Lugar; visual: Visual;
                   onClick={() => trocar({ [campo]: escreverPeca(escolhida.id, e) })}
                   rotulo={liberada ? `Edição ${EDICAO[e].rotulo}` : `Edição ${EDICAO[e].rotulo}: ${info?.como_ganhar}`}
                 >
-                  <Avatar visual={{ ...visual, [campo]: escreverPeca(escolhida.id, e) }} escala={2} pose="em-pe" />
+                  <Avatar visual={{ ...visual, [campo]: escreverPeca(escolhida.id, e) }} escala={1} pose="em-pe" />
                   <span className="flex items-center gap-1">
                     {Icone && <Icone className="size-3.5" aria-hidden="true" />}
                     {EDICAO[e].rotulo}

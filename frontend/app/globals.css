@@ -309,14 +309,6 @@
     overflow: hidden;
   }
 
-  /* Sala de estudo: o chão de tacos em pixel, xadrez de duas madeiras. */
-  .sala-chao {
-    background-color: #d9b48a;
-    background-image: conic-gradient(#cfa676 25%, transparent 0 50%, #cfa676 0 75%, transparent 0);
-    background-size: 24px 24px;
-    image-rendering: pixelated;
-  }
-
   /* O emblema de ouro brilha: uma faixa de luz atravessa a medalha de tempos em tempos. Com
      "reduzir movimento", a regra lá de cima zera a duração e o brilho fica parado, fora da vista. */
   .brilho-de-ouro {

@@ -42,12 +42,12 @@ semanas cumpridas, não a sequência: perder uma semana não tira nada.
 | 8 | Gorro | | 28 | Capelo de formatura |
 | 9 | Caneca de café | | | |
 
-Cada peça tem duas **edições**, a mesma peça com outro desenho e um brilho perto
-dela:
+Cada peça tem duas **edições**, a mesma peça com outra paleta e um detalhe a
+mais:
 
-* **Veterano** (azul-marinho e dourado, estrelinha): para quem está há muito
+* **Veterano** (azul-marinho e dourado, estrela): para quem está há muito
   tempo estudando, 12 semanas cumpridas depois de ganhar a peça.
-* **Chama** (laranja, faísca): para quem fez a mais, um recorde de semanas
+* **Chama** (laranja, chamas): para quem fez a mais, um recorde de semanas
   seguidas de 6, ou o número da semana da peça, o que for maior.
 
 As regras estão em `GuardaRoupa.java` e o desenho em `frontend/lib/avatar.ts`.
@@ -55,18 +55,36 @@ Peça nova entra nos dois, com o mesmo id.
 
 ### O desenho do avatar
 
-Pixel art de 32 x 48, de frente, cabeça grande (estilo chibi), desenhado por
-código em `frontend/lib/avatar.ts` — não há arquivo de imagem. As camadas vão
-nesta ordem: cabelo de trás, corpo, roupa, rosto, cabelo da frente, óculos,
-cabeça, a mesa da sala (só sentado) e o objeto. O contorno escuro sai sozinho:
-todo pixel vazio encostado num desenhado fica `#2b2140`, então peça nova não
-desenha contorno. Brilho de edição, bolha do béquer e vapor da caneca entram
-depois do contorno.
+Pixel art de 64 x 96, de frente, no estilo streetwear (escolhido pelo Eduardo em
+31/12/2026, entre três propostas). Três partes:
 
-Cada peça é uma função que pinta com retângulos (`ret`, `redondo`) e uma
-paleta por edição: Veterano e Chama só trocam as cores. Duas poses: `sentado`
-(na sala, atrás da mesa, com o objeto em cima) e `em-pe` (no guarda-roupa,
-objeto no chão ao lado). A lista de membros usa só a cabeça (`soCabeca`).
+* `scripts/avatar/*.py` — os desenhos, um arquivo por assunto: `corpo`, `cabelos`,
+  `roupas`, `oculos`, `chapeus`, `objetos`. Os pincéis e as paletas ficam em `base`.
+* `frontend/lib/avatar-desenho.ts` — gerado por `python -B scripts/avatar/gerar.py`
+  (Python 3.10+ com Pillow). Não edite à mão.
+* `frontend/lib/avatar.ts` — junta as camadas e troca as cores. `Avatar.tsx` pinta
+  num canvas.
+
+Pele, cabelo e camiseta usam cores marcadas (`PELE`, `CABELO`, `MALHA`), que o
+portal troca pela escolha do aluno; o resto tem cor fixa. Cada peça recebe a
+edição e pode ter detalhe próprio: Veterano em azul-marinho e dourado, Chama em
+laranja com fogo. Chapéu informa a linha em que o cabelo volta a aparecer, e tem
+de servir em todo cabelo.
+
+Duas poses: `sentado` (na sala, com o objeto em cima da mesa) e `em-pe` (no
+guarda-roupa, objeto no chão ao lado). A lista de membros usa só a cabeça
+(`soCabeca`). Use `escala` inteira, para os pixels saírem do mesmo tamanho.
+
+O desenho foi feito com o Codex (`codex exec`, na assinatura do ChatGPT) e a
+skill [Wet Pixels](https://github.com/DeadInternetStudios/wet-pixels), que é
+ferramenta de desenho: nada dela entra no portal.
+O fundo da sala é o laboratório do Rodrigo, também em pixel art:
+`python -B scripts/sala/gerar.py` grava `frontend/components/sala/parede.png`
+(1024 px, centrada: os 312 px do meio são o que o celular mostra) e `piso.png`, um
+ladrilho de hexágonos que se repete. Referências ao curso: o Rodrigo, o bordão na
+lousa, o Q, as apostilas de K a Q, o pôster "O curso é um átomo", a camisa e a caixa
+de apostilas. Objeto novo entra como função em `gerar.py` e é chamado em `montar`.
+
 Não há pose de costas nem de lado: na sala ninguém anda e todo lugar olha
 para a frente.
 
