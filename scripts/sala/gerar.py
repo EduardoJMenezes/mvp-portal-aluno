@@ -1,4 +1,9 @@
-"""Grava a parede e o piso da sala de estudo. Precisa de Python 3.10+ e Pillow: python -B scripts/sala/gerar.py."""
+"""
+Grava a parede, o piso e o Rodrigo parado da sala de estudo. Precisa de Python 3.10+ e Pillow: python -B scripts/sala/gerar.py.
+
+O Rodrigo fica fora da parede porque se mexe: `rodrigo.png` é uma tira de 7 quadros de 72x97. Daqui sai só o
+primeiro, ele parado; os outros seis (apontar para a lousa) foram desenhados pelo Codex e ficam como estão.
+"""
 import math
 from pathlib import Path
 
@@ -308,7 +313,7 @@ def careca():
     av.finish()
 
 
-def rodrigo(x, y):
+def rodrigo():
     tronco, mangas = ROUPAS['camiseta']
     cores = {}
     for slots, rampa in ((av.PELE, av.PELES['p3']), (av.CABELO, av.CORES_DO_CABELO['preto']),
@@ -331,8 +336,7 @@ def rodrigo(x, y):
     d.rectangle((12, 55, 16, 56), navy)
     d.rectangle((13, 54, 15, 57), ink)
     d.point((14, 55), m4)
-    sombra(x+10, x+53, y+95)
-    cena.alpha_composite(boneco, (x, y))
+    return boneco
 
 
 # --- laterais ------------------------------------------------------------------------------------
@@ -687,7 +691,7 @@ def montar():
     erlenmeyer(m+8, 92, m1, m3, m5)
     tubos(m+34, 92)
     bequer(m+66, 92, jade, lime, mint)
-    rodrigo(m+101, 46)
+    sombra(m+111, m+154, 141)   # o Rodrigo pisa aqui; ele mesmo entra por cima, em Sala.tsx
     maca(m+192, 92)
     # Esquerda
     janela(m-92, 8)
@@ -722,3 +726,7 @@ if __name__ == '__main__':
     montar()
     cena.save(DESTINO/'parede.png', optimize=True)
     piso().save(DESTINO/'piso.png', optimize=True)
+    tira = Image.open(DESTINO/'rodrigo.png').convert('RGBA')
+    tira.paste((0, 0, 0, 0), (0, 0, 72, 97))
+    tira.paste(rodrigo(), (-8, 0))
+    tira.save(DESTINO/'rodrigo.png', optimize=True)

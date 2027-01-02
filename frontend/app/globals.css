@@ -229,6 +229,53 @@
     }
   }
 
+  /* O Rodrigo da sala (components/sala/Sala.tsx): uma tira de 7 quadros de 72x97, no lugar dele na
+     parede de 1024 px. A cada 14 s aponta para a lousa por dois segundos; no resto fica parado, para
+     não distrair quem estuda. Com "reduzir movimento" ou a chave "Animações" desligada, não se mexe. */
+  .rodrigo-da-sala {
+    position: absolute;
+    left: calc(50% - 47px);
+    top: 46px;
+    width: 72px;
+    height: 97px;
+    background-repeat: no-repeat;
+    animation: rodrigo-aponta 14s step-end infinite;
+  }
+  @keyframes rodrigo-aponta {
+    0% {
+      background-position-x: 0;
+    }
+    21.43% {
+      background-position-x: -72px;
+    }
+    22.07% {
+      background-position-x: -144px;
+    }
+    22.71% {
+      background-position-x: -216px;
+    }
+    23.36% {
+      background-position-x: -288px;
+    }
+    35.5% {
+      background-position-x: -360px;
+    }
+    36.21% {
+      background-position-x: -432px;
+    }
+    36.93% {
+      background-position-x: 0;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .rodrigo-da-sala {
+      animation: none;
+    }
+  }
+  html[data-animacoes="desligadas"] .rodrigo-da-sala {
+    animation: none;
+  }
+
   /* O que acabou de chegar aparece num instante, em vez de trocar de uma vez: é o sinal de que o
      clique fez alguma coisa. */
   .surge {

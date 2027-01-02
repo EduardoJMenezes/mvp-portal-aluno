@@ -10,6 +10,7 @@ import { VISUAL_INICIAL } from "@/lib/avatar";
 import { plural, tempoEstudado } from "@/lib/formato";
 import parede from "./parede.png";
 import piso from "./piso.png";
+import rodrigo from "./rodrigo.png";
 import { EMOJI, ROTULO_DA_ATIVIDADE } from "./useSala";
 
 const ICONE: Record<AtividadeNaSala, LucideIcon> = {
@@ -36,8 +37,13 @@ export function frase(m: NaMesa): string {
  */
 const PISO = { backgroundImage: `url(${piso.src})`, backgroundPosition: "center 122px", imageRendering: "pixelated" } as const;
 
+/** O Rodrigo fica numa camada só dele porque se mexe: de vez em quando aponta para a lousa (`.rodrigo-da-sala`). */
 function Parede() {
-  return <div aria-hidden="true" style={{ height: parede.height, backgroundImage: `url(${parede.src})`, backgroundPosition: "center top", backgroundRepeat: "repeat-x", imageRendering: "pixelated" }} />;
+  return (
+    <div aria-hidden="true" className="relative" style={{ height: parede.height, backgroundImage: `url(${parede.src})`, backgroundPosition: "center top", backgroundRepeat: "repeat-x", imageRendering: "pixelated" }}>
+      <span className="rodrigo-da-sala" style={{ backgroundImage: `url(${rodrigo.src})` }} />
+    </div>
+  );
 }
 
 /** O balão em cima do avatar: o objetivo da sessão; na pausa, o que ele está fazendo. */
